@@ -1,0 +1,2077 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="theme-color" content="#ff1493" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<link rel="manifest" href="manifest.json" />
+<link rel="icon" type="image/svg+xml" href="icon.svg" />
+<link rel="apple-touch-icon" href="icon.svg" />
+<title>BLACKOUT PIANO — Zebra Chrome Y2K</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800;900&family=Rubik:ital,wght@0,500;0,700;0,900;1,900&display=swap');
+
+  :root {
+    --pink: #ff2fa3;
+    --pink-bright: #ff69b4;
+    --pink-glow: rgba(255, 47, 163, 0.75);
+    --chrome-light: #ffffff;
+    --chrome-mid: #cfd4dc;
+    --chrome-dark: #5f6572;
+    --black: #050507;
+    --lane-bg: #050507;
+  }
+
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background-color: #000000;
+    font-family: 'Rubik', sans-serif;
+    color: #fff;
+    touch-action: manipulation;
+  }
+
+  /* Fond Zèbre Noir & Blanc Y2K */
+  .zebra-bg {
+    background-color: #f4f4f6;
+    background-image:
+      repeating-linear-gradient(
+        145deg,
+        #070709 0px,
+        #070709 15px,
+        transparent 15px,
+        transparent 21px,
+        #070709 21px,
+        #070709 29px,
+        transparent 29px,
+        transparent 44px
+      ),
+      radial-gradient(circle at 25% 20%, rgba(255, 255, 255, 0.65), rgba(0, 0, 0, 0.25));
+    background-size: 100% 100%;
+  }
+
+  .chrome-pill {
+    background: linear-gradient(180deg, #ffffff 0%, #cfd2da 55%, #8d92a0 100%);
+    color: #111116;
+    border: 2px solid #09090c;
+    box-shadow:
+      0 0 0 1.5px #ffffff,
+      0 4px 12px rgba(0, 0, 0, 0.65),
+      inset 0 1px 1px rgba(255, 255, 255, 0.95);
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    cursor: pointer;
+    transition: transform 0.08s ease;
+  }
+
+  .chrome-pill:active {
+    transform: scale(0.95);
+  }
+
+  #app-shell {
+    position: relative;
+    width: 100%;
+    max-width: 500px;
+    height: 100dvh;
+    margin: 0 auto;
+    overflow: hidden;
+    box-shadow: 0 0 40px rgba(255, 47, 163, 0.3);
+  }
+
+  .screen {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: none;
+    flex-direction: column;
+  }
+
+  .screen.active {
+    display: flex;
+  }
+
+  /* ==================== MENU ZEBRA CHROME ==================== */
+  #menu-screen {
+    padding: 12px 12px 14px;
+    gap: 9px;
+    overflow-y: auto;
+  }
+
+  .menu-banner {
+    background: rgba(7, 7, 10, 0.92);
+    border: 2.5px solid #ffffff;
+    box-shadow: 0 0 0 2px var(--pink), 0 6px 18px rgba(0, 0, 0, 0.75);
+    border-radius: 14px;
+    padding: 10px 12px;
+    text-align: center;
+    position: relative;
+  }
+
+  .menu-subtag {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: 2.4px;
+    color: var(--pink-bright);
+    text-shadow: 0 0 8px var(--pink-glow);
+  }
+
+  .menu-title {
+    margin: 2px 0 0;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 23px;
+    font-weight: 900;
+    font-style: italic;
+    letter-spacing: 1px;
+    background: linear-gradient(180deg, #ffffff 10%, #cfd5df 48%, #7f8694 53%, #ffffff 95%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .menu-controls-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+
+  .ctrl-btn {
+    border-radius: 999px;
+    padding: 7px 6px;
+    font-size: 9.5px;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .ctrl-btn.pink-accent {
+    background: linear-gradient(180deg, #ff85c8 0%, var(--pink) 52%, #a8005c 100%);
+    color: #ffffff;
+    border-color: #ffffff;
+    box-shadow: 0 0 0 2px #09090c, 0 0 12px var(--pink-glow);
+  }
+
+  .settings-strip {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr;
+    gap: 7px;
+    background: rgba(7, 7, 10, 0.92);
+    border: 2px solid #ffffff;
+    box-shadow: 0 0 0 2px #09090c;
+    border-radius: 12px;
+    padding: 7px 9px;
+    align-items: center;
+  }
+
+  .diff-group {
+    display: flex;
+    gap: 4px;
+  }
+
+  .diff-btn {
+    flex: 1;
+    border: 1.5px solid rgba(255, 255, 255, 0.45);
+    background: #14141b;
+    color: #d0d5df;
+    border-radius: 8px;
+    padding: 5px 3px;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 9px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+
+  .diff-btn.active {
+    background: linear-gradient(180deg, #ff70bf, var(--pink));
+    color: #fff;
+    border-color: #fff;
+    box-shadow: 0 0 10px var(--pink-glow);
+  }
+
+  .vib-toggle {
+    border: 1.5px solid #ffffff;
+    background: #14141b;
+    color: #fff;
+    border-radius: 8px;
+    padding: 5px 6px;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 9px;
+    font-weight: 800;
+    cursor: pointer;
+    text-align: center;
+  }
+
+  .vib-toggle.on {
+    background: linear-gradient(180deg, #ffffff, #bcc3d0);
+    color: #09090c;
+  }
+
+  .tracklist-box {
+    flex: 1;
+    min-height: 190px;
+    background: rgba(7, 7, 10, 0.93);
+    border: 2.5px solid #ffffff;
+    box-shadow: 0 0 0 2px var(--pink), inset 0 0 20px rgba(0, 0, 0, 0.9);
+    border-radius: 14px;
+    padding: 8px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .album-header {
+    margin-top: 6px;
+    padding: 5px 10px;
+    border-radius: 8px;
+    background: linear-gradient(90deg, rgba(255, 47, 163, 0.24), rgba(255, 255, 255, 0.06));
+    border-left: 3px solid var(--pink-bright);
+    font-family: 'Orbitron', sans-serif;
+    font-size: 10px;
+    font-weight: 900;
+    letter-spacing: 1.4px;
+    color: #ffffff;
+    text-transform: uppercase;
+  }
+
+  .album-header:first-child {
+    margin-top: 0;
+  }
+
+  .track-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: linear-gradient(90deg, #15151d 0%, #1f1420 100%);
+    border: 1.5px solid rgba(255, 255, 255, 0.28);
+    cursor: pointer;
+    transition: transform 0.08s ease, border-color 0.15s ease;
+  }
+
+  .track-card:active {
+    transform: scale(0.985);
+  }
+
+  .track-card.has-mp3 {
+    border-color: var(--pink-bright);
+    box-shadow: inset 0 0 10px rgba(255, 47, 163, 0.22);
+  }
+
+  .track-card.custom-track {
+    background: linear-gradient(90deg, #271024 0%, #411231 100%);
+    border-color: #ff85c8;
+    box-shadow: 0 0 14px rgba(255, 47, 163, 0.35), inset 0 0 12px rgba(255, 47, 163, 0.25);
+  }
+
+  .track-num {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 900;
+    font-size: 12px;
+    color: var(--pink-bright);
+    min-width: 24px;
+  }
+
+  .track-meta {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .track-name {
+    font-weight: 900;
+    font-size: 13px;
+    color: #ffffff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .track-sub {
+    font-size: 10px;
+    color: #b8bfd0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 2px;
+  }
+
+  .badge-ready {
+    color: #ff85c8;
+    font-weight: 700;
+  }
+
+  .badge-crown {
+    color: #ffd700;
+    font-weight: 900;
+  }
+
+  .track-actions {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .mini-link-btn {
+    background: linear-gradient(180deg, #eef2f7, #9aa2b2);
+    color: #09090c;
+    border: 1px solid #fff;
+    border-radius: 7px;
+    padding: 4px 7px;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 8.5px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+
+  .play-arrow {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: linear-gradient(180deg, #ff70bf, var(--pink));
+    border: 1.5px solid #ffffff;
+    color: #fff;
+    font-size: 11px;
+    box-shadow: 0 0 10px var(--pink-glow);
+  }
+
+  /* ==================== ÉCRAN DE JEU + ANIMATION BLACKOUT GPU-OPTIMISÉE ==================== */
+  #game-screen {
+    position: relative;
+  }
+
+  #game-screen > * {
+    position: relative;
+    z-index: 2;
+  }
+
+  .bo-dim {
+    position: absolute !important;
+    inset: 0;
+    background: #000000;
+    opacity: 0;
+    transition: opacity 0.45s ease;
+    z-index: 1 !important;
+    pointer-events: none;
+    will-change: opacity;
+  }
+
+  .bo-flash {
+    position: absolute !important;
+    inset: 0;
+    z-index: 1 !important;
+    pointer-events: none;
+    opacity: 0;
+    background: radial-gradient(circle at 50% 8%, #ffffff, var(--pink) 40%, transparent 75%);
+    will-change: opacity;
+  }
+
+  #fx-canvas {
+    position: absolute !important;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 6 !important;
+    pointer-events: none;
+  }
+
+  /* Suppression du backdrop-filter: blur() qui faisait lagguer Android */
+  .game-top-hud {
+    position: relative;
+    z-index: 20;
+    padding: 8px 10px 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    background: rgba(12, 12, 18, 0.72);
+  }
+
+  .hud-row-top {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .menu-pill-btn {
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-size: 10.5px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .song-pill {
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-size: 10.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: center;
+  }
+
+  .score-box {
+    background: #070709;
+    border: 2px solid var(--pink);
+    box-shadow: 0 0 0 1.5px #ffffff, 0 0 10px var(--pink-glow);
+    border-radius: 8px;
+    padding: 3px 9px;
+    min-width: 92px;
+    text-align: right;
+  }
+
+  .score-label {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 8px;
+    font-weight: 800;
+    letter-spacing: 1.4px;
+    color: #ffffff;
+    line-height: 1;
+  }
+
+  .score-value {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 15px;
+    font-weight: 900;
+    color: #ffffff;
+    letter-spacing: 1px;
+    line-height: 1.15;
+  }
+
+  .hud-row-hype {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 8px;
+    padding: 0 4px;
+  }
+
+  .hype-label {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 10px;
+    font-weight: 900;
+    letter-spacing: 1px;
+    color: #ffffff;
+    text-shadow: 0 1px 3px #000;
+  }
+
+  .hype-track {
+    position: relative;
+    height: 11px;
+    background: #08080b;
+    border: 2px solid #ffffff;
+    box-shadow: 0 0 0 1.5px #000000;
+    border-radius: 999px;
+    overflow: visible;
+  }
+
+  .hype-fill {
+    height: 100%;
+    width: 6%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #ff7cc6, var(--pink));
+    transition: width 0.08s linear;
+  }
+
+  .bo-ring {
+    position: absolute;
+    right: 0;
+    top: 50%;
+    width: 10px;
+    height: 10px;
+    margin: -5px 0 0;
+    border: 2.5px solid var(--pink);
+    border-radius: 50%;
+    opacity: 0;
+    pointer-events: none;
+    will-change: transform, opacity;
+  }
+
+  .time-label {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 10px;
+    font-weight: 900;
+    color: #ffffff;
+    text-shadow: 0 1px 3px #000;
+    min-width: 34px;
+    text-align: right;
+  }
+
+  /* Zone centrale de chute des notes */
+  .playfield-wrapper {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    padding: 0 24px;
+    display: flex;
+  }
+
+  .playfield-center {
+    position: relative;
+    flex: 1;
+    height: 100%;
+    background: var(--lane-bg);
+    border-left: 2px solid rgba(255, 255, 255, 0.35);
+    border-right: 2px solid rgba(255, 255, 255, 0.35);
+    overflow: hidden;
+  }
+
+  .playfield-center::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(rgba(255, 47, 163, 0.35), rgba(255, 47, 163, 0) 24%);
+    opacity: 0;
+    transition: opacity 0.45s ease;
+    will-change: opacity;
+  }
+
+  #game-canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  /* Titre BLACKOUT en néon rose en haut */
+  .bo-title {
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    top: 10px;
+    z-index: 12;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    opacity: 0;
+    will-change: opacity;
+  }
+
+  .bo-title b {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 18px;
+    font-weight: 900;
+    letter-spacing: 0.24em;
+    margin-right: -0.24em;
+    display: flex;
+    color: #ffffff;
+    text-shadow: 0 0 8px var(--pink), 0 0 20px var(--pink);
+  }
+
+  .bo-title b span {
+    opacity: 0;
+    will-change: opacity;
+  }
+
+  .bo-title i {
+    flex: 1;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--pink));
+    transform: scaleX(0);
+    will-change: transform;
+  }
+
+  .bo-title i:last-child {
+    background: linear-gradient(-90deg, transparent, var(--pink));
+  }
+
+  .judgement-popup {
+    position: absolute;
+    top: 58%;
+    left: 50%;
+    transform: translate3d(-50%, -50%, 0);
+    z-index: 15;
+    pointer-events: none;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 17px;
+    font-weight: 900;
+    font-style: italic;
+    letter-spacing: 1px;
+    color: #ffffff;
+    text-shadow: 0 0 10px var(--pink), 0 2px 5px #000;
+    opacity: 0;
+    transition: opacity 0.12s ease, transform 0.12s ease;
+    white-space: nowrap;
+    will-change: transform, opacity;
+  }
+
+  .judgement-popup.show {
+    opacity: 1;
+    transform: translate3d(-50%, -62%, 0);
+  }
+
+  /* 4 Touches de Piano Noires Glossy + Socle Chrome (grand format) */
+  .piano-deck {
+    position: relative;
+    z-index: 20;
+    height: 156px;
+    padding: 0 8px 10px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 5px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(0, 0, 0, 0.72));
+  }
+
+  .piano-key {
+    position: relative;
+    height: 100%;
+    border-radius: 0 0 14px 14px;
+    background: linear-gradient(180deg, #0c0c10 0%, #17171d 100%);
+    border-left: 2px solid #000000;
+    border-right: 2px solid #000000;
+    border-bottom: 9px solid #cfd3de;
+    box-shadow:
+      0 0 0 1.5px #070709,
+      0 6px 14px rgba(0, 0, 0, 0.85),
+      inset 0 3px 6px rgba(255, 255, 255, 0.14);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    padding-bottom: 14px;
+    cursor: pointer;
+    transition: transform 0.05s ease;
+  }
+
+  .piano-key::before {
+    content: "";
+    position: absolute;
+    top: 6px;
+    left: 14%;
+    right: 14%;
+    height: 14px;
+    border-radius: 999px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0));
+    pointer-events: none;
+  }
+
+  .piano-key.pressed {
+    transform: translateY(4px);
+    border-bottom-width: 3px;
+    border-color: var(--pink-bright);
+    background: linear-gradient(180deg, #3a0d27 0%, #160610 100%);
+    box-shadow:
+      0 0 0 1.5px #ffffff,
+      0 0 16px var(--pink),
+      inset 0 0 14px rgba(255, 47, 163, 0.65);
+  }
+
+  .key-letter {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 18px;
+    font-weight: 900;
+    color: var(--pink);
+    text-shadow: 0 0 8px var(--pink-glow);
+    pointer-events: none;
+  }
+
+  /* ==================== ÉTATS BLACKOUT (100% GPU: opacity & transform uniquement) ==================== */
+  #game-screen.bo .bo-dim {
+    opacity: 0.9;
+  }
+
+  #game-screen.bo .bo-flash {
+    animation: boFlash 0.65s ease-out forwards;
+  }
+
+  #game-screen.bo .bo-ring {
+    animation: boRing 1.1s ease-out forwards;
+  }
+
+  #game-screen.bo .bo-ring.b {
+    animation-delay: 0.22s;
+  }
+
+  #game-screen.bo .hype-track {
+    border-color: #ff85c8;
+    box-shadow: 0 0 12px var(--pink);
+  }
+
+  #game-screen.bo .hype-fill {
+    background: linear-gradient(90deg, var(--pink), #ffffff, var(--pink));
+  }
+
+  #game-screen.bo .playfield-center {
+    border-color: var(--pink);
+    box-shadow: 0 0 0 2px var(--pink), 0 0 18px rgba(255, 47, 163, 0.65);
+  }
+
+  #game-screen.bo .playfield-center::after {
+    opacity: 1;
+  }
+
+  #game-screen.bo .score-box {
+    border-color: #ffffff;
+    box-shadow: 0 0 0 2px var(--pink), 0 0 14px var(--pink);
+  }
+
+  #game-screen.bo .bo-title {
+    animation: boHoldTitle 9s forwards;
+  }
+
+  #game-screen.bo .bo-title i {
+    animation: boGrowLine 0.75s 0.75s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+  }
+
+  #game-screen.bo .bo-title b span {
+    animation: boNeonLetter 0.95s calc(0.18s + var(--i) * 0.08s) forwards;
+  }
+
+  @keyframes boFlash {
+    0% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+
+  @keyframes boRing {
+    0% { opacity: 0.9; transform: scale(1); }
+    100% { opacity: 0; transform: scale(18); }
+  }
+
+  @keyframes boGrowLine {
+    to { transform: scaleX(1); }
+  }
+
+  @keyframes boHoldTitle {
+    0%, 28% { opacity: 1; }
+    42%, 92% { opacity: 0.82; }
+    100% { opacity: 0; }
+  }
+
+  @keyframes boNeonLetter {
+    0% { opacity: 0; }
+    10% { opacity: 1; }
+    18% { opacity: 0.12; }
+    30% { opacity: 1; }
+    40% { opacity: 0.25; }
+    55%, 100% { opacity: 1; }
+  }
+
+  /* ==================== ÉCRAN DE FIN / ANNONCE SCORE NÉON ROSE ==================== */
+  .result-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 40;
+    background: rgba(5, 5, 8, 0.88);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+  }
+
+  .result-overlay.show {
+    display: flex;
+  }
+
+  .result-card {
+    position: relative;
+    overflow: hidden;
+    width: 100%;
+    max-width: 360px;
+    background: linear-gradient(180deg, #171421 0%, #09080e 100%);
+    border: 2.5px solid #ffffff;
+    box-shadow: 0 0 0 2px var(--pink), 0 0 26px rgba(255, 47, 163, 0.75), 0 12px 28px rgba(0, 0, 0, 0.92);
+    border-radius: 18px;
+    padding: 18px 16px;
+    text-align: center;
+  }
+
+  .result-card::before {
+    content: "";
+    position: absolute;
+    inset: -30%;
+    background: radial-gradient(circle at 50% 15%, rgba(255, 255, 255, 0.35), rgba(255, 47, 163, 0.26) 45%, transparent 72%);
+    opacity: 0;
+    pointer-events: none;
+    will-change: opacity, transform;
+  }
+
+  .result-overlay.show .result-card::before {
+    animation: scoreCardFlash 0.75s ease-out forwards;
+  }
+
+  .score-neon-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 5px;
+  }
+
+  .score-neon-header i {
+    flex: 1;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--pink));
+    transform: scaleX(0);
+    will-change: transform;
+  }
+
+  .score-neon-header i:last-child {
+    background: linear-gradient(-90deg, transparent, var(--pink));
+  }
+
+  .score-neon-title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 13px;
+    font-weight: 900;
+    letter-spacing: 0.22em;
+    margin-right: -0.22em;
+    color: #ffffff;
+    display: flex;
+    text-shadow: 0 0 8px var(--pink), 0 0 20px var(--pink);
+    white-space: nowrap;
+  }
+
+  .score-neon-title span {
+    opacity: 0;
+    will-change: opacity;
+  }
+
+  .result-overlay.show .score-neon-header i {
+    animation: boGrowLine 0.7s 0.45s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+  }
+
+  .result-overlay.show .score-neon-title span {
+    animation: boNeonLetter 0.95s calc(0.12s + var(--si) * 0.08s) forwards;
+  }
+
+  .rank-badge {
+    display: inline-block;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 38px;
+    font-weight: 900;
+    color: #ffffff;
+    text-shadow: 0 0 10px var(--pink), 0 0 24px var(--pink);
+    margin: 4px 0;
+    will-change: transform;
+  }
+
+  .result-overlay.show .rank-badge {
+    animation: scoreRankPulse 1.1s ease-in-out infinite;
+  }
+
+  .result-stats {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+    margin: 12px 0 16px;
+    font-size: 12px;
+  }
+
+  .stat-box {
+    background: rgba(255, 47, 163, 0.08);
+    border: 1.5px solid rgba(255, 133, 200, 0.55);
+    box-shadow: inset 0 0 10px rgba(255, 47, 163, 0.18);
+    border-radius: 10px;
+    padding: 8px;
+  }
+
+  .stat-val {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 900;
+    font-size: 14px;
+    color: #fff;
+    margin-top: 2px;
+  }
+
+  @keyframes scoreCardFlash {
+    0% { opacity: 1; transform: scale(0.92); }
+    100% { opacity: 0.5; transform: scale(1.04); }
+  }
+
+  @keyframes scoreRankPulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.08); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    #game-screen.bo .bo-flash,
+    #game-screen.bo .bo-ring,
+    #game-screen.bo .bo-title,
+    #game-screen.bo .bo-title i,
+    #game-screen.bo .bo-title b span,
+    .result-overlay.show .result-card::before,
+    .result-overlay.show .score-neon-header i,
+    .result-overlay.show .score-neon-title span,
+    .result-overlay.show .rank-badge {
+      animation: none !important;
+      opacity: 1 !important;
+      transform: none !important;
+    }
+  }
+</style>
+</head>
+<body>
+<div id="app-shell">
+  <!-- ==================== MENU PRINCIPAL ==================== -->
+  <section id="menu-screen" class="screen zebra-bg active">
+    <div class="menu-banner">
+      <div class="menu-subtag">★ Y2K ZEBRA CHROME EDITION • 4 KEYS ★</div>
+      <h1 class="menu-title">BLACKOUT PIANO</h1>
+    </div>
+
+    <div class="menu-controls-row">
+      <button id="btn-load-folder" class="chrome-pill ctrl-btn pink-accent">📂 DOSSIER MP3</button>
+      <button id="btn-import-one" class="chrome-pill ctrl-btn">🎵 1 MP3</button>
+      <button id="btn-install-pwa" class="chrome-pill ctrl-btn">📲 INSTALL PWA</button>
+    </div>
+
+    <div class="settings-strip">
+      <div class="diff-group">
+        <button class="diff-btn active" data-diff="CHILL">CHILL</button>
+        <button class="diff-btn" data-diff="CLUB">CLUB</button>
+        <button class="diff-btn" data-diff="ICONIC">ICONIC</button>
+      </div>
+      <button id="btn-vib" class="vib-toggle on">VIBR: ON</button>
+    </div>
+
+    <div id="tracklist" class="tracklist-box"></div>
+
+    <input id="input-folder" type="file" accept="audio/*" webkitdirectory directory multiple style="display:none" />
+    <input id="input-single" type="file" accept="audio/*" style="display:none" />
+    <input id="input-track-slot" type="file" accept="audio/*" style="display:none" />
+  </section>
+
+  <!-- ==================== ÉCRAN DE JEU ==================== -->
+  <section id="game-screen" class="screen zebra-bg">
+    <div class="bo-dim"></div>
+    <div class="bo-flash"></div>
+    <canvas id="fx-canvas"></canvas>
+
+    <div class="game-top-hud">
+      <div class="hud-row-top">
+        <button id="btn-back-menu" class="chrome-pill menu-pill-btn">◄ MENU</button>
+        <div id="hud-song-title" class="chrome-pill song-pill">CUSTOM</div>
+        <div class="score-box">
+          <div class="score-label">SCORE</div>
+          <div id="hud-score" class="score-value">000000</div>
+        </div>
+      </div>
+
+      <div class="hud-row-hype">
+        <span class="hype-label">HYPE</span>
+        <div class="hype-track" id="hype-track">
+          <div id="hud-hype-fill" class="hype-fill"></div>
+          <div class="bo-ring"></div>
+          <div class="bo-ring b"></div>
+        </div>
+        <span id="hud-time" class="time-label">0:00</span>
+      </div>
+    </div>
+
+    <div class="playfield-wrapper">
+      <div class="playfield-center" id="playfield-center">
+        <div class="bo-title" id="bo-title">
+          <i></i>
+          <b aria-label="Blackout">
+            <span style="--i:0">B</span><span style="--i:1">L</span><span style="--i:2">A</span><span style="--i:3">C</span><span style="--i:4">K</span><span style="--i:5">O</span><span style="--i:6">U</span><span style="--i:7">T</span>
+          </b>
+          <i></i>
+        </div>
+        <canvas id="game-canvas"></canvas>
+        <div id="judgement-popup" class="judgement-popup">PERFECT!</div>
+      </div>
+    </div>
+
+    <div class="piano-deck" id="piano-deck">
+      <button class="piano-key" data-lane="0"><span class="key-letter">D</span></button>
+      <button class="piano-key" data-lane="1"><span class="key-letter">F</span></button>
+      <button class="piano-key" data-lane="2"><span class="key-letter">J</span></button>
+      <button class="piano-key" data-lane="3"><span class="key-letter">K</span></button>
+    </div>
+
+    <div id="result-overlay" class="result-overlay">
+      <div class="result-card">
+        <div class="score-neon-header" id="score-neon-header">
+          <i></i>
+          <div class="score-neon-title" aria-label="SCORE">
+            <span style="--si:0">S</span><span style="--si:1">C</span><span style="--si:2">O</span><span style="--si:3">R</span><span style="--si:4">E</span>
+          </div>
+          <i></i>
+        </div>
+        <div class="menu-subtag">SESSION TERMINÉE</div>
+        <div id="res-title" style="font-weight:900;font-size:15px;margin-top:2px;">custom</div>
+        <div id="res-rank" class="rank-badge">S</div>
+        <div class="result-stats">
+          <div class="stat-box"><div>SCORE</div><div id="res-score" class="stat-val">0</div></div>
+          <div class="stat-box"><div>MAX COMBO</div><div id="res-combo" class="stat-val">0</div></div>
+          <div class="stat-box"><div>PRÉCISION</div><div id="res-acc" class="stat-val">100%</div></div>
+          <div class="stat-box"><div>LONGUES NOTES</div><div id="res-holds" class="stat-val">0</div></div>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button id="btn-retry" class="chrome-pill ctrl-btn pink-accent" style="flex:1;padding:10px;">↻ REJOUER</button>
+          <button id="btn-res-menu" class="chrome-pill ctrl-btn" style="flex:1;padding:10px;">◄ MENU</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+const BLACKOUT_TRACKS = [
+  // ★ CUSTOM TOUJOURS EN HAUT
+  { id: 0,  album: "CUSTOM", title: "custom",                      file: "music/00_custom.mp3",            bpm: 120, root: 146.83, isCustomSlot: true },
+
+  // ALBUM : BLACKOUT (Britney Spears)
+  { id: 1,  album: "BLACKOUT", title: "Gimme More",                  file: "music/01_gimme_more.mp3",        bpm: 113, root: 146.83 },
+  { id: 2,  album: "BLACKOUT", title: "Piece of Me",                 file: "music/02_piece_of_me.mp3",       bpm: 121, root: 164.81 },
+  { id: 3,  album: "BLACKOUT", title: "Radar",                       file: "music/03_radar.mp3",             bpm: 130, root: 130.81 },
+  { id: 4,  album: "BLACKOUT", title: "Break the Ice",               file: "music/04_break_the_ice.mp3",     bpm: 115, root: 174.61 },
+  { id: 5,  album: "BLACKOUT", title: "Heaven on Earth",             file: "music/05_heaven_on_earth.mp3",   bpm: 129, root: 196.00 },
+  { id: 6,  album: "BLACKOUT", title: "Get Naked (I Got a Plan)",    file: "music/06_get_naked.mp3",        bpm: 128, root: 146.83 },
+  { id: 7,  album: "BLACKOUT", title: "Freakshow",                   file: "music/07_freakshow.mp3",         bpm: 125, root: 123.47 },
+  { id: 8,  album: "BLACKOUT", title: "Toy Soldier",                 file: "music/08_toy_soldier.mp3",       bpm: 132, root: 138.59 },
+  { id: 9,  album: "BLACKOUT", title: "Hot as Ice",                  file: "music/09_hot_as_ice.mp3",        bpm: 110, root: 155.56 },
+  { id: 10, album: "BLACKOUT", title: "Ooh Ooh Baby",                file: "music/10_ooh_ooh_baby.mp3",      bpm: 108, root: 146.83 },
+  { id: 11, album: "BLACKOUT", title: "Perfect Lover",               file: "music/11_perfect_lover.mp3",     bpm: 124, root: 164.81 },
+  { id: 12, album: "BLACKOUT", title: "Why Should I Be Sad",         file: "music/12_why_should_i_be_sad.mp3",bpm: 118, root: 130.81 },
+
+  // ALBUM : FEMME FATALE (Britney Spears)
+  { id: 13, album: "FEMME FATALE", title: "Till the World Ends",     file: "music/13_till_the_world_ends.mp3",bpm: 132, root: 146.83 },
+  { id: 14, album: "FEMME FATALE", title: "Hold It Against Me",      file: "music/14_hold_it_against_me.mp3", bpm: 133, root: 130.81 },
+  { id: 15, album: "FEMME FATALE", title: "Inside Out",              file: "music/15_inside_out.mp3",         bpm: 128, root: 164.81 },
+  { id: 16, album: "FEMME FATALE", title: "I Wanna Go",              file: "music/16_i_wanna_go.mp3",         bpm: 130, root: 146.83 },
+  { id: 17, album: "FEMME FATALE", title: "How I Roll",              file: "music/17_how_i_roll.mp3",         bpm: 124, root: 174.61 },
+  { id: 18, album: "FEMME FATALE", title: "(Drop Dead) Beautiful",   file: "music/18_drop_dead_beautiful.mp3",bpm: 125, root: 196.00 },
+  { id: 19, album: "FEMME FATALE", title: "Seal It with a Kiss",     file: "music/19_seal_it_with_a_kiss.mp3",bpm: 128, root: 138.59 },
+  { id: 20, album: "FEMME FATALE", title: "Big Fat Bass",            file: "music/20_big_fat_bass.mp3",       bpm: 128, root: 123.47 },
+  { id: 21, album: "FEMME FATALE", title: "Trouble for Me",          file: "music/21_trouble_for_me.mp3",     bpm: 128, root: 155.56 },
+  { id: 22, album: "FEMME FATALE", title: "Trip to Your Heart",      file: "music/22_trip_to_your_heart.mp3", bpm: 126, root: 146.83 },
+  { id: 23, album: "FEMME FATALE", title: "Gasoline",                file: "music/23_gasoline.mp3",           bpm: 130, root: 164.81 },
+  { id: 24, album: "FEMME FATALE", title: "Criminal",                file: "music/24_criminal.mp3",           bpm: 112, root: 130.81 },
+
+  // ALBUM : IN THE ZONE (Britney Spears)
+  { id: 25, album: "IN THE ZONE", title: "American Life",            file: "music/25_american_life.mp3",     bpm: 118, root: 146.83 },
+  { id: 26, album: "IN THE ZONE", title: "Toxic",                   file: "music/26_toxic.mp3",              bpm: 143, root: 146.83 },
+  { id: 27, album: "IN THE ZONE", title: "Me Against the Music",    file: "music/27_me_against_the_music.mp3",bpm: 121, root: 164.81 },
+  { id: 28, album: "IN THE ZONE", title: "Showdown",                file: "music/28_showdown.mp3",           bpm: 116, root: 130.81 },
+  { id: 29, album: "IN THE ZONE", title: "Breathe on Me",           file: "music/29_breathe_on_me.mp3",      bpm: 124, root: 138.59 },
+  { id: 30, album: "IN THE ZONE", title: "Early Mornin'",           file: "music/30_early_mornin.mp3",       bpm: 115, root: 155.56 },
+  { id: 31, album: "IN THE ZONE", title: "Everytime",               file: "music/31_everytime.mp3",          bpm: 110, root: 123.47 },
+  { id: 32, album: "IN THE ZONE", title: "The Hook Up",             file: "music/32_the_hook_up.mp3",        bpm: 122, root: 174.61 },
+  { id: 33, album: "IN THE ZONE", title: "Shadow",                  file: "music/33_shadow.mp3",             bpm: 106, root: 196.00 },
+  { id: 34, album: "IN THE ZONE", title: "Brave New Girl",          file: "music/34_brave_new_girl.mp3",     bpm: 125, root: 146.83 },
+  { id: 35, album: "IN THE ZONE", title: "Touch of My Hand",        file: "music/35_touch_of_my_hand.mp3",   bpm: 114, root: 164.81 },
+  { id: 36, album: "IN THE ZONE", title: "The Answer",              file: "music/36_the_answer.mp3",         bpm: 126, root: 130.81 },
+  { id: 37, album: "IN THE ZONE", title: "Outrageous",              file: "music/37_outrageous.mp3",         bpm: 123, root: 138.59 },
+
+  // ALBUM : PARIS (Paris Hilton)
+  { id: 38, album: "PARIS", title: "Turn It Up",                   file: "music/38_turn_it_up.mp3",         bpm: 126, root: 146.83 },
+  { id: 39, album: "PARIS", title: "Fightin' Over Me",             file: "music/39_fightin_over_me.mp3",    bpm: 122, root: 164.81 },
+  { id: 40, album: "PARIS", title: "Stars Are Blind",              file: "music/40_stars_are_blind.mp3",    bpm: 118, root: 130.81 },
+  { id: 41, album: "PARIS", title: "I Want You",                   file: "music/41_i_want_you.mp3",         bpm: 124, root: 174.61 },
+  { id: 42, album: "PARIS", title: "Jealousy",                     file: "music/42_jealousy.mp3",           bpm: 120, root: 196.00 },
+  { id: 43, album: "PARIS", title: "Heartbeat",                    file: "music/43_heartbeat.mp3",          bpm: 112, root: 123.47 },
+  { id: 44, album: "PARIS", title: "Nothing in This World",        file: "music/44_nothing_in_this_world.mp3",bpm: 125, root: 138.59 },
+  { id: 45, album: "PARIS", title: "Screwed",                      file: "music/45_screwed.mp3",            bpm: 128, root: 155.56 },
+  { id: 46, album: "PARIS", title: "Not Leaving Without You",      file: "music/46_not_leaving_without_you.mp3",bpm: 116, root: 146.83 },
+  { id: 47, album: "PARIS", title: "Turn You On",                  file: "music/47_turn_you_on.mp3",        bpm: 127, root: 164.81 },
+  { id: 48, album: "PARIS", title: "Do Ya Think I'm Sexy",         file: "music/48_do_ya_think_im_sexy.mp3",bpm: 124, root: 130.81 }
+];
+
+const DIFF_CONFIG = {
+  CHILL:  { speed: 440, threshold: 0.34, minGap: 0.38, holdChance: 0.20, holdBoost: 1.25 },
+  CLUB:   { speed: 560, threshold: 0.26, minGap: 0.28, holdChance: 0.20, holdBoost: 1.35 },
+  ICONIC: { speed: 700, threshold: 0.19, minGap: 0.21, holdChance: 0.20, holdBoost: 1.45 }
+};
+
+const STORAGE_KEY = "blackout_piano_records_v1";
+let records = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+let customAudioMap = {};
+let currentDiff = "CHILL";
+let vibrationEnabled = true;
+let deferredInstallPrompt = null;
+
+// Audio & Game state
+let audioCtx = null;
+let masterGain = null;
+let currentBuffer = null;
+let sourceNode = null;
+let isPlaying = false;
+let songStartTime = 0;
+let activeTrack = BLACKOUT_TRACKS[0];
+let pendingTrackSlotId = null;
+
+let notes = [];
+let particles = [];
+let boSparks = [];
+let laneFlashes = [0, 0, 0, 0];
+let heldNotes = [null, null, null, null];
+let keyDownState = [false, false, false, false];
+
+let score = 0;
+let combo = 0;
+let maxCombo = 0;
+let hype = 0;
+let overdriveUntil = 0;
+let boTimer = null;
+let totalJudged = 0;
+let hitsCount = 0;
+let holdsCompleted = 0;
+let rafId = null;
+let lastHudSec = -1;
+let lastHypeRounded = -1;
+let lastScoreShown = -1;
+let cachedPlayfieldBounds = { L: 24, R: 320, B: 600, H: 700 };
+
+// DOM elements
+const menuScreen = document.getElementById("menu-screen");
+const gameScreen = document.getElementById("game-screen");
+const tracklistEl = document.getElementById("tracklist");
+const canvas = document.getElementById("game-canvas");
+const ctx = canvas.getContext("2d", { alpha: false });
+const fxCanvas = document.getElementById("fx-canvas");
+const fxCtx = fxCanvas.getContext("2d");
+const playfieldCenter = document.getElementById("playfield-center");
+const hudScore = document.getElementById("hud-score");
+const hudHypeFill = document.getElementById("hud-hype-fill");
+const hudTime = document.getElementById("hud-time");
+const hudSongTitle = document.getElementById("hud-song-title");
+const judgementPopup = document.getElementById("judgement-popup");
+const resultOverlay = document.getElementById("result-overlay");
+const boTitleEl = document.getElementById("bo-title");
+
+function ensureAudioContext() {
+  if (!audioCtx) {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    audioCtx = new AudioContextClass();
+    masterGain = audioCtx.createGain();
+    masterGain.gain.value = 0.85;
+    masterGain.connect(audioCtx.destination);
+  }
+  if (audioCtx.state === "suspended") {
+    audioCtx.resume();
+  }
+}
+
+function vibrate(pattern) {
+  if (vibrationEnabled && navigator.vibrate) {
+    try { navigator.vibrate(pattern); } catch (_) {}
+  }
+}
+
+function showScreen(name) {
+  menuScreen.classList.toggle("active", name === "menu");
+  gameScreen.classList.toggle("active", name === "game");
+  if (name === "game") {
+    resizeCanvases();
+  }
+}
+
+function resizeCanvases() {
+  const gRect = gameScreen.getBoundingClientRect();
+  // DPR plafonné à 1.5 pour éviter tout ralentissement GPU mobile pendant BLACKOUT
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+
+  fxCanvas.width = Math.max(1, Math.floor(gRect.width * dpr));
+  fxCanvas.height = Math.max(1, Math.floor(gRect.height * dpr));
+  fxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const pRect = playfieldCenter.getBoundingClientRect();
+  canvas.width = Math.max(1, Math.floor(pRect.width * dpr));
+  canvas.height = Math.max(1, Math.floor(pRect.height * dpr));
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  cachedPlayfieldBounds = {
+    L: pRect.left - gRect.left,
+    R: pRect.right - gRect.left,
+    B: pRect.bottom - gRect.top,
+    H: gRect.height
+  };
+}
+
+window.addEventListener("resize", () => {
+  if (gameScreen.classList.contains("active")) resizeCanvases();
+});
+
+const ALBUM_LABELS = {
+  "BLACKOUT": "💿 BLACKOUT — BRITNEY SPEARS",
+  "FEMME FATALE": "💿 FEMME FATALE — BRITNEY SPEARS",
+  "IN THE ZONE": "💿 IN THE ZONE — BRITNEY SPEARS",
+  "PARIS": "💿 PARIS — PARIS HILTON"
+};
+
+function renderTracklist() {
+  tracklistEl.innerHTML = "";
+  let lastAlbum = null;
+
+  BLACKOUT_TRACKS.forEach((track) => {
+    if (!track.isCustomSlot && track.album !== lastAlbum) {
+      lastAlbum = track.album;
+      const header = document.createElement("div");
+      header.className = "album-header";
+      header.textContent = ALBUM_LABELS[track.album] || track.album;
+      tracklistEl.appendChild(header);
+    }
+
+    const rec = records[track.id];
+    const hasCustom = !!customAudioMap[track.id];
+    const card = document.createElement("div");
+    card.className = "track-card" + (hasCustom ? " has-mp3" : "") + (track.isCustomSlot ? " custom-track" : "");
+
+    const bestText = rec
+      ? `Best: ${rec.score} (${rec.rank})${rec.rank === "S" ? ' <span class="badge-crown">👑</span>' : ""}`
+      : `${track.bpm} BPM`;
+
+    const mp3Tag = hasCustom
+      ? `<span class="badge-ready">♪ ${customAudioMap[track.id].name}</span>`
+      : (track.isCustomSlot
+          ? `<span class="badge-ready">★ Lier n'importe quel MP3</span>`
+          : `<span>auto-synth / mp3</span>`);
+
+    card.innerHTML = `
+      <div class="track-num">${track.isCustomSlot ? "★" : String(track.id).padStart(2, "0")}</div>
+      <div class="track-meta">
+        <div class="track-name">${track.title}</div>
+        <div class="track-sub">${bestText} • ${mp3Tag}</div>
+      </div>
+      <div class="track-actions">
+        <button class="mini-link-btn" data-link-id="${track.id}">MP3</button>
+        <div class="play-arrow">▶</div>
+      </div>
+    `;
+
+    card.querySelector("[data-link-id]").addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      pendingTrackSlotId = track.id;
+      document.getElementById("input-track-slot").click();
+    });
+
+    card.addEventListener("click", () => {
+      if (track.isCustomSlot && !customAudioMap[track.id]) {
+        pendingTrackSlotId = track.id;
+        document.getElementById("input-track-slot").click();
+        return;
+      }
+      startTrack(track);
+    });
+    tracklistEl.appendChild(card);
+  });
+}
+
+// Particules ultra-légères (sans shadowBlur coûteux par particule)
+function emitBoSpark(x, y, vx, vy, s) {
+  if (boSparks.length > 95) return;
+  boSparks.push({
+    x,
+    y,
+    vx,
+    vy,
+    s,
+    a: 1,
+    pink: Math.random() >= 0.35
+  });
+}
+
+function burstFromHypeBar() {
+  const fillRect = hudHypeFill.getBoundingClientRect();
+  const gRect = gameScreen.getBoundingClientRect();
+  const x = fillRect.right - gRect.left;
+  const y = fillRect.top - gRect.top + fillRect.height * 0.5;
+  for (let i = 0; i < 48; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const v = 2 + Math.random() * 6.5;
+    emitBoSpark(x, y, Math.cos(a) * v, Math.sin(a) * v, 1.5 + Math.random() * 2);
+  }
+}
+
+function burstFromScoreCard() {
+  const card = resultOverlay.querySelector(".result-card");
+  if (!card) return;
+  const cr = card.getBoundingClientRect();
+  const gr = gameScreen.getBoundingClientRect();
+  const cx = cr.left - gr.left + cr.width * 0.5;
+  const cy = cr.top - gr.top + cr.height * 0.25;
+  for (let i = 0; i < 45; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const v = 1.5 + Math.random() * 5;
+    emitBoSpark(cx, cy, Math.cos(a) * v, Math.sin(a) * v - 1.1, 1.5 + Math.random() * 2);
+  }
+}
+
+function activateBlackoutMode() {
+  if (!audioCtx) return;
+  overdriveUntil = audioCtx.currentTime + 9;
+  hype = 100;
+
+  gameScreen.classList.remove("bo");
+  void gameScreen.offsetWidth;
+  gameScreen.classList.add("bo");
+
+  boTitleEl.querySelectorAll("span, i").forEach((el) => {
+    el.style.animation = "none";
+    void el.offsetWidth;
+    el.style.animation = "";
+  });
+
+  burstFromHypeBar();
+  vibrate([25, 20, 35]);
+
+  clearTimeout(boTimer);
+  boTimer = setTimeout(() => {
+    endBlackoutMode();
+  }, 9000);
+}
+
+function endBlackoutMode() {
+  clearTimeout(boTimer);
+  gameScreen.classList.remove("bo");
+  if (hype >= 100) {
+    hype = 55;
+  }
+  updateHud(true);
+}
+
+function updateBlackoutSideSparks() {
+  const { L, R, B, H } = cachedPlayfieldBounds;
+  const isScoreShown = resultOverlay.classList.contains("show");
+  const isBoActive = (gameScreen.classList.contains("bo") && audioCtx && audioCtx.currentTime < overdriveUntil) || isScoreShown;
+
+  if (isBoActive) {
+    const left = Math.random() < 0.5;
+    emitBoSpark(
+      left ? L : R,
+      B - Math.random() * H * 0.85,
+      (left ? -1 : 1) * Math.random() * 0.7,
+      -(1.6 + Math.random() * 3.0),
+      1.4 + Math.random() * 1.8
+    );
+  }
+
+  if (boSparks.length === 0) {
+    fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+    return;
+  }
+
+  fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+  for (let i = boSparks.length - 1; i >= 0; i--) {
+    const p = boSparks[i];
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vx *= 0.985;
+    p.a -= 0.018;
+    if (p.a <= 0) {
+      boSparks.splice(i, 1);
+      continue;
+    }
+    fxCtx.globalAlpha = Math.max(p.a, 0);
+    fxCtx.fillStyle = p.pink ? "#ff2fa3" : "#ffffff";
+    fxCtx.fillRect(p.x, p.y, p.s, p.s * 2.4);
+  }
+  fxCtx.globalAlpha = 1;
+}
+
+function generateChartFromBuffer(audioBuffer, diffName) {
+  const cfg = DIFF_CONFIG[diffName];
+  const sampleRate = audioBuffer.sampleRate;
+  const ch0 = audioBuffer.getChannelData(0);
+  const ch1 = audioBuffer.numberOfChannels > 1 ? audioBuffer.getChannelData(1) : ch0;
+
+  const winSize = Math.floor(sampleRate * 0.04);
+  const hopSize = Math.floor(sampleRate * 0.02);
+  const energies = [];
+
+  let maxEnergy = 0.0001;
+  for (let i = 0; i + winSize < ch0.length; i += hopSize) {
+    let sum = 0;
+    for (let j = 0; j < winSize; j += 2) {
+      const s = (ch0[i + j] + ch1[i + j]) * 0.5;
+      sum += s * s;
+    }
+    const rms = Math.sqrt(sum / (winSize / 2));
+    energies.push({ time: i / sampleRate, rms });
+    if (rms > maxEnergy) maxEnergy = rms;
+  }
+
+  const rawEvents = [];
+  let lastNoteTime = -1;
+  let laneCursor = 0;
+  let candidateIndex = 0;
+
+  for (let idx = 1; idx < energies.length - 1; idx++) {
+    const prev = energies[idx - 1].rms / maxEnergy;
+    const curr = energies[idx].rms / maxEnergy;
+    const next = energies[idx + 1].rms / maxEnergy;
+    const t = energies[idx].time;
+
+    if (t < 0.8) continue;
+    if (curr > cfg.threshold && curr >= prev * 0.96 && curr >= next * 0.92) {
+      if (t - lastNoteTime >= cfg.minGap) {
+        const lane = (laneCursor + (Math.floor(curr * 13) % 3) + 1) % 4;
+        laneCursor = lane;
+
+        const isHoldNote = (candidateIndex % 5) === 0;
+        candidateIndex++;
+
+        let sustainFrames = 0;
+        for (let k = idx + 1; k < Math.min(energies.length, idx + 95); k++) {
+          if (energies[k].rms / maxEnergy >= cfg.threshold * 0.65) {
+            sustainFrames++;
+          } else {
+            break;
+          }
+        }
+        const sustainSec = sustainFrames * 0.02;
+        const holdDuration = isHoldNote
+          ? Math.min(2.35, Math.max(0.75, sustainSec * cfg.holdBoost + 0.72))
+          : 0;
+
+        rawEvents.push({
+          id: rawEvents.length + 1,
+          lane,
+          time: t,
+          duration: holdDuration,
+          hit: false,
+          missed: false,
+          holding: false,
+          holdCompleted: false,
+          lastTickTime: t
+        });
+        lastNoteTime = t;
+      }
+    }
+  }
+
+  const perLane = [[], [], [], []];
+  for (const ev of rawEvents) perLane[ev.lane].push(ev);
+
+  for (let l = 0; l < 4; l++) {
+    const col = perLane[l];
+    for (let i = 0; i < col.length; i++) {
+      const cur = col[i];
+      const nxt = col[i + 1];
+      if (cur.duration > 0 && nxt) {
+        const maxAllowed = (nxt.time - cur.time) - 0.14;
+        if (maxAllowed < 0.55) {
+          cur.duration = 0;
+        } else {
+          cur.duration = Math.min(2.4, Math.max(0.68, Math.min(cur.duration * 1.25, maxAllowed)));
+        }
+      }
+    }
+  }
+
+  // Règle anti-extrémité : si une note longue est sur une piste du milieu (F=1 ou J=2),
+  // on supprime les notes courtes qui chevauchent sa durée sur l'extrémité la plus proche (D=0 ou K=3)
+  const holdNotes = rawEvents.filter((ev) => ev.duration > 0 && (ev.lane === 1 || ev.lane === 2));
+  const filteredEvents = rawEvents.filter((ev) => {
+    if (ev.duration > 0) return true;
+    const outerLane = ev.lane === 0 ? 1 : (ev.lane === 3 ? 2 : -1);
+    if (outerLane === -1) return true;
+    for (const hn of holdNotes) {
+      if (hn.lane === outerLane) {
+        const holdStart = hn.time - 0.08;
+        const holdEnd = hn.time + hn.duration + 0.08;
+        if (ev.time >= holdStart && ev.time <= holdEnd) {
+          return false;
+        }
+      }
+    }
+    return true;
+  });
+
+  return filteredEvents;
+}
+
+function buildFallbackSynthBuffer(track) {
+  ensureAudioContext();
+  const duration = 38;
+  const sr = audioCtx.sampleRate;
+  const buffer = audioCtx.createBuffer(2, duration * sr, sr);
+  const beatLen = 60 / track.bpm;
+  const scale = [1, 1.122, 1.26, 1.498, 1.682];
+
+  for (let ch = 0; ch < 2; ch++) {
+    const data = buffer.getChannelData(ch);
+    for (let i = 0; i < data.length; i++) {
+      const t = i / sr;
+      const step = Math.floor(t / (beatLen * 0.5));
+      const localT = t % (beatLen * 0.5);
+      const freq = track.root * scale[step % scale.length];
+
+      const kickEnv = Math.exp(-localT * 18);
+      const kick = Math.sin(2 * Math.PI * (55 + 90 * Math.exp(-localT * 28)) * localT) * kickEnv * 0.45;
+      const bass = Math.sin(2 * Math.PI * freq * t) * 0.18 * (step % 2 === 0 ? 1 : 0.65);
+      const arp = Math.sin(2 * Math.PI * freq * 2 * t) * 0.08 * Math.exp(-localT * 7);
+
+      data[i] = Math.max(-0.95, Math.min(0.95, kick + bass + arp));
+    }
+  }
+  return buffer;
+}
+
+async function loadAudioForTrack(track) {
+  ensureAudioContext();
+  const custom = customAudioMap[track.id];
+  if (custom) {
+    const resp = await fetch(custom.url);
+    const arrBuf = await resp.arrayBuffer();
+    return await audioCtx.decodeAudioData(arrBuf);
+  }
+  try {
+    const resp = await fetch(track.file);
+    if (!resp.ok) throw new Error("Not found");
+    const arrBuf = await resp.arrayBuffer();
+    return await audioCtx.decodeAudioData(arrBuf);
+  } catch (_) {
+    return buildFallbackSynthBuffer(track);
+  }
+}
+
+async function startTrack(track) {
+  stopPlayback();
+  endBlackoutMode();
+  activeTrack = track;
+  resultOverlay.classList.remove("show");
+  const customLabel = customAudioMap[track.id]?.name ? `${track.title.toUpperCase()} (${customAudioMap[track.id].name})` : track.title.toUpperCase();
+  hudSongTitle.textContent = track.isCustomSlot ? `★ ${customLabel}` : `${String(track.id).padStart(2, "0")}. ${customLabel}`;
+  showScreen("game");
+
+  score = 0;
+  combo = 0;
+  maxCombo = 0;
+  hype = 0;
+  overdriveUntil = 0;
+  totalJudged = 0;
+  hitsCount = 0;
+  holdsCompleted = 0;
+  particles = [];
+  boSparks = [];
+  heldNotes = [null, null, null, null];
+  lastHudSec = -1;
+  lastHypeRounded = -1;
+  lastScoreShown = -1;
+  updateHud(true);
+
+  currentBuffer = await loadAudioForTrack(track);
+  notes = generateChartFromBuffer(currentBuffer, currentDiff);
+
+  sourceNode = audioCtx.createBufferSource();
+  sourceNode.buffer = currentBuffer;
+  sourceNode.connect(masterGain);
+
+  songStartTime = audioCtx.currentTime;
+  isPlaying = true;
+  sourceNode.start(0);
+  sourceNode.onended = () => {
+    if (isPlaying) finishSession();
+  };
+
+  loopGame();
+}
+
+function stopPlayback() {
+  isPlaying = false;
+  clearTimeout(boTimer);
+  if (rafId) cancelAnimationFrame(rafId);
+  if (sourceNode) {
+    try { sourceNode.stop(); } catch (_) {}
+    try { sourceNode.disconnect(); } catch (_) {}
+    sourceNode = null;
+  }
+}
+
+function getSongTime() {
+  if (!audioCtx || !isPlaying) return 0;
+  return audioCtx.currentTime - songStartTime;
+}
+
+function getMultiplier() {
+  return (audioCtx && audioCtx.currentTime < overdriveUntil && gameScreen.classList.contains("bo")) ? 2 : 1;
+}
+
+function triggerJudgement(label, pts, lane) {
+  const mult = getMultiplier();
+  const gained = pts * mult;
+  score += gained;
+  combo++;
+  if (combo > maxCombo) maxCombo = combo;
+  hitsCount++;
+  totalJudged++;
+
+  const isBoActive = audioCtx && audioCtx.currentTime < overdriveUntil && gameScreen.classList.contains("bo");
+  if (!isBoActive) {
+    hype = Math.min(100, hype + (label.includes("HOLD") ? 7.5 : 5.5));
+    if (hype >= 100) {
+      activateBlackoutMode();
+    }
+  }
+
+  judgementPopup.textContent = mult > 1 ? `${label} x2!` : label;
+  judgementPopup.classList.add("show");
+  clearTimeout(triggerJudgement._t);
+  triggerJudgement._t = setTimeout(() => judgementPopup.classList.remove("show"), 260);
+
+  spawnSparkles(lane, mult > 1 ? 10 : 6);
+  vibrate(mult > 1 ? 22 : 12);
+  updateHud(false);
+}
+
+function triggerMiss(lane) {
+  combo = 0;
+  totalJudged++;
+  const isBoActive = audioCtx && audioCtx.currentTime < overdriveUntil && gameScreen.classList.contains("bo");
+  if (!isBoActive) {
+    hype = Math.max(0, hype - 6);
+  }
+  judgementPopup.textContent = "MISS";
+  judgementPopup.classList.add("show");
+  clearTimeout(triggerMiss._t);
+  triggerMiss._t = setTimeout(() => judgementPopup.classList.remove("show"), 240);
+  updateHud(false);
+}
+
+function spawnSparkles(lane, count) {
+  if (particles.length > 60) return;
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  const laneW = w / 4;
+  const cx = lane * laneW + laneW * 0.5;
+  const cy = h - 22;
+
+  for (let i = 0; i < count; i++) {
+    particles.push({
+      x: cx + (Math.random() - 0.5) * 28,
+      y: cy,
+      vx: (Math.random() - 0.5) * 180,
+      vy: -(70 + Math.random() * 190),
+      size: 2.5 + Math.random() * 3.5,
+      life: 1,
+      pink: i % 2 === 0
+    });
+  }
+}
+
+function handleLanePress(lane) {
+  if (!isPlaying) return;
+  keyDownState[lane] = true;
+  laneFlashes[lane] = 1;
+  document.querySelector(`.piano-key[data-lane="${lane}"]`)?.classList.add("pressed");
+
+  const now = getSongTime();
+  let candidate = null;
+  let bestDiff = 0.24;
+
+  for (const n of notes) {
+    if (n.lane === lane && !n.hit && !n.missed) {
+      const diff = Math.abs(n.time - now);
+      if (diff <= bestDiff) {
+        bestDiff = diff;
+        candidate = n;
+      }
+    }
+  }
+
+  if (candidate) {
+    candidate.hit = true;
+    const label = bestDiff < 0.08 ? "PERFECT!" : "GREAT!";
+    const pts = bestDiff < 0.08 ? 300 : 180;
+    triggerJudgement(label, pts, lane);
+
+    if (candidate.duration > 0) {
+      candidate.holding = true;
+      candidate.lastTickTime = now;
+      heldNotes[lane] = candidate;
+    }
+  } else {
+    vibrate(8);
+  }
+}
+
+function handleLaneRelease(lane) {
+  keyDownState[lane] = false;
+  document.querySelector(`.piano-key[data-lane="${lane}"]`)?.classList.remove("pressed");
+
+  const activeHold = heldNotes[lane];
+  if (activeHold) {
+    const now = getSongTime();
+    const endTime = activeHold.time + activeHold.duration;
+    if (now >= endTime - 0.22) {
+      activeHold.holdCompleted = true;
+      holdsCompleted++;
+      triggerJudgement("HOLD 💎", 450, lane);
+    } else {
+      activeHold.holding = false;
+    }
+    heldNotes[lane] = null;
+  }
+}
+
+function updateHud(force) {
+  const sc = Math.floor(score);
+  if (force || sc !== lastScoreShown) {
+    lastScoreShown = sc;
+    hudScore.textContent = String(sc).padStart(6, "0");
+  }
+  const hr = Math.round(Math.max(6, hype));
+  if (force || hr !== lastHypeRounded) {
+    lastHypeRounded = hr;
+    hudHypeFill.style.width = `${hr}%`;
+  }
+  const cur = Math.max(0, Math.floor(getSongTime()));
+  if (force || cur !== lastHudSec) {
+    lastHudSec = cur;
+    const m = Math.floor(cur / 60);
+    const s = String(cur % 60).padStart(2, "0");
+    hudTime.textContent = `${m}:${s}`;
+  }
+}
+
+function loopGame() {
+  if (!isPlaying) return;
+  const now = getSongTime();
+  const cfg = DIFF_CONFIG[currentDiff];
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  const laneW = w / 4;
+  const hitLineY = h - 22;
+  const isBoActive = audioCtx && audioCtx.currentTime < overdriveUntil && gameScreen.classList.contains("bo");
+
+  if (!isBoActive && gameScreen.classList.contains("bo")) {
+    endBlackoutMode();
+  }
+
+  for (let lane = 0; lane < 4; lane++) {
+    const hn = heldNotes[lane];
+    if (hn) {
+      if (!keyDownState[lane]) {
+        handleLaneRelease(lane);
+        continue;
+      }
+      if (now - hn.lastTickTime >= 0.14) {
+        hn.lastTickTime = now;
+        score += 35 * getMultiplier();
+        if (!isBoActive) {
+          hype = Math.min(100, hype + 1.8);
+          if (hype >= 100) activateBlackoutMode();
+        }
+        spawnSparkles(lane, 2);
+        vibrate(10);
+      }
+      if (now >= hn.time + hn.duration) {
+        hn.holdCompleted = true;
+        holdsCompleted++;
+        heldNotes[lane] = null;
+        triggerJudgement("HOLD 💎", 450, lane);
+      }
+    }
+  }
+
+  for (const n of notes) {
+    if (!n.hit && !n.missed && now - n.time > 0.25) {
+      n.missed = true;
+      triggerMiss(n.lane);
+    }
+  }
+
+  // Fond opaque sans clearRect redondant
+  ctx.fillStyle = "#050507";
+  ctx.fillRect(0, 0, w, h);
+
+  for (let l = 0; l < 4; l++) {
+    const x = l * laneW;
+    if (laneFlashes[l] > 0.02) {
+      ctx.fillStyle = `rgba(255, 47, 163, ${0.22 * laneFlashes[l]})`;
+      ctx.fillRect(x, 0, laneW, h);
+      laneFlashes[l] *= 0.85;
+    }
+
+    if (l > 0) {
+      ctx.strokeStyle = isBoActive ? "rgba(255, 47, 163, 0.25)" : "rgba(255, 255, 255, 0.12)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, h);
+      ctx.stroke();
+    }
+  }
+
+  // Ligne de frappe (double trait néon léger au lieu de shadowBlur coûteux)
+  if (isBoActive) {
+    ctx.strokeStyle = "rgba(255, 47, 163, 0.35)";
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.moveTo(0, hitLineY);
+    ctx.lineTo(w, hitLineY);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = "#ff2fa3";
+  ctx.lineWidth = isBoActive ? 4 : 3;
+  ctx.beginPath();
+  ctx.moveTo(0, hitLineY);
+  ctx.lineTo(w, hitLineY);
+  ctx.stroke();
+
+  // Notes & traînées longues (sans shadowBlur sur chaque note)
+  const chromeGrad = ctx.createLinearGradient(0, 0, 0, 18);
+  chromeGrad.addColorStop(0, "#ffffff");
+  chromeGrad.addColorStop(0.55, "#cfd2da");
+  chromeGrad.addColorStop(1, "#8d92a0");
+
+  for (const n of notes) {
+    const endTime = n.time + (n.duration || 0);
+    if (endTime < now - 0.35 || n.time - now > (h / cfg.speed) + 0.35) continue;
+    if (n.holdCompleted) continue;
+
+    const x = n.lane * laneW + 7;
+    const nw = laneW - 14;
+    const headY = hitLineY - (n.time - now) * cfg.speed;
+    const tailY = hitLineY - (endTime - now) * cfg.speed;
+
+    if (n.duration > 0) {
+      const topY = Math.min(headY, tailY);
+      const bodyH = Math.max(8, Math.abs(headY - tailY));
+      ctx.fillStyle = "rgba(235, 25, 148, 0.85)";
+      ctx.beginPath();
+      ctx.roundRect(x + 6, topY, nw - 12, bodyH, 8);
+      ctx.fill();
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+
+    if (!n.hit || n.holding) {
+      const nh = 18;
+      const ny = Math.min(headY - nh * 0.5, hitLineY - nh * 0.5 + 14);
+
+      if (isBoActive && !n.missed) {
+        ctx.fillStyle = "rgba(255, 47, 163, 0.3)";
+        ctx.beginPath();
+        ctx.roundRect(x - 3, ny - 3, nw + 6, nh + 6, 9);
+        ctx.fill();
+      }
+
+      ctx.save();
+      ctx.translate(0, ny);
+      ctx.fillStyle = n.missed ? "#444" : chromeGrad;
+      ctx.strokeStyle = n.missed ? "#777" : "#ff9ad3";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(x, 0, nw, nh, 7);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx * 0.016;
+    p.y += p.vy * 0.016;
+    p.vy += 420 * 0.016;
+    p.life -= 0.036;
+    if (p.life <= 0) {
+      particles.splice(i, 1);
+      continue;
+    }
+    ctx.globalAlpha = Math.max(0, p.life);
+    ctx.fillStyle = p.pink ? "#ff2fa3" : "#ffffff";
+    ctx.fillRect(p.x - p.size * 0.5, p.y - p.size * 0.5, p.size, p.size);
+  }
+  ctx.globalAlpha = 1;
+
+  updateBlackoutSideSparks();
+  updateHud(false);
+  rafId = requestAnimationFrame(loopGame);
+}
+
+function finishSession() {
+  stopPlayback();
+  endBlackoutMode();
+  const acc = totalJudged > 0 ? Math.round((hitsCount / totalJudged) * 100) : 100;
+  let rank = "C";
+  if (acc >= 92) rank = "S";
+  else if (acc >= 80) rank = "A";
+  else if (acc >= 65) rank = "B";
+
+  const prev = records[activeTrack.id];
+  const finalScore = Math.floor(score);
+  if (!prev || finalScore > prev.score) {
+    records[activeTrack.id] = { score: finalScore, rank };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+    renderTracklist();
+  }
+
+  const displayTitle = customAudioMap[activeTrack.id]?.name
+    ? `${activeTrack.title} • ${customAudioMap[activeTrack.id].name}`
+    : activeTrack.title;
+
+  document.getElementById("res-title").textContent = displayTitle;
+  document.getElementById("res-rank").textContent = rank;
+  document.getElementById("res-score").textContent = finalScore.toLocaleString("fr-FR");
+  document.getElementById("res-combo").textContent = maxCombo;
+  document.getElementById("res-acc").textContent = `${acc}%`;
+  document.getElementById("res-holds").textContent = holdsCompleted;
+
+  resultOverlay.classList.remove("show");
+  void resultOverlay.offsetWidth;
+  document.querySelectorAll("#score-neon-header span, #score-neon-header i").forEach((el) => {
+    el.style.animation = "none";
+    void el.offsetWidth;
+    el.style.animation = "";
+  });
+  resultOverlay.classList.add("show");
+  burstFromScoreCard();
+  vibrate([20, 15, 25]);
+  requestAnimationFrame(function scoreFxLoop() {
+    if (!resultOverlay.classList.contains("show")) return;
+    updateBlackoutSideSparks();
+    requestAnimationFrame(scoreFxLoop);
+  });
+}
+
+document.querySelectorAll(".piano-key").forEach((btn) => {
+  const lane = Number(btn.dataset.lane);
+  btn.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    btn.setPointerCapture?.(e.pointerId);
+    handleLanePress(lane);
+  });
+  btn.addEventListener("pointerup", (e) => {
+    e.preventDefault();
+    handleLaneRelease(lane);
+  });
+  btn.addEventListener("pointercancel", () => handleLaneRelease(lane));
+});
+
+const KEY_MAP = { d: 0, f: 1, j: 2, k: 3 };
+window.addEventListener("keydown", (e) => {
+  if (e.repeat) return;
+  const k = e.key.toLowerCase();
+  if (k in KEY_MAP && gameScreen.classList.contains("active")) {
+    handleLanePress(KEY_MAP[k]);
+  }
+});
+window.addEventListener("keyup", (e) => {
+  const k = e.key.toLowerCase();
+  if (k in KEY_MAP) {
+    handleLaneRelease(KEY_MAP[k]);
+  }
+});
+
+document.querySelectorAll(".diff-btn").forEach((b) => {
+  b.addEventListener("click", () => {
+    document.querySelectorAll(".diff-btn").forEach((x) => x.classList.remove("active"));
+    b.classList.add("active");
+    currentDiff = b.dataset.diff;
+  });
+});
+
+document.getElementById("btn-vib").addEventListener("click", (e) => {
+  vibrationEnabled = !vibrationEnabled;
+  e.target.textContent = `VIBR: ${vibrationEnabled ? "ON" : "OFF"}`;
+  e.target.classList.toggle("on", vibrationEnabled);
+});
+
+document.getElementById("btn-back-menu").addEventListener("click", () => {
+  stopPlayback();
+  endBlackoutMode();
+  resultOverlay.classList.remove("show");
+  showScreen("menu");
+});
+
+document.getElementById("btn-res-menu").addEventListener("click", () => {
+  endBlackoutMode();
+  resultOverlay.classList.remove("show");
+  showScreen("menu");
+});
+
+document.getElementById("btn-retry").addEventListener("click", () => {
+  startTrack(activeTrack);
+});
+
+document.getElementById("btn-load-folder").addEventListener("click", () => {
+  document.getElementById("input-folder").click();
+});
+document.getElementById("btn-import-one").addEventListener("click", () => {
+  pendingTrackSlotId = 0;
+  document.getElementById("input-track-slot").click();
+});
+
+function matchTrackFromFilename(fname) {
+  const clean = fname.toLowerCase();
+  if (clean.includes("custom")) {
+    return BLACKOUT_TRACKS.find((t) => t.id === 0) || null;
+  }
+  const numMatch = clean.match(/^(?:0?([1-9]|[1-3][0-9]|4[0-8]))[\s._-]/);
+  if (numMatch) {
+    const id = Number(numMatch[1]);
+    return BLACKOUT_TRACKS.find((t) => t.id === id) || null;
+  }
+  return BLACKOUT_TRACKS.find((t) => {
+    const slug = t.title.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+    const compact = t.title.toLowerCase().replace(/[^a-z0-9]/g, "");
+    return clean.includes(slug) || clean.replace(/[^a-z0-9]/g, "").includes(compact);
+  }) || null;
+}
+
+document.getElementById("input-folder").addEventListener("change", (e) => {
+  const files = Array.from(e.target.files || []);
+  let linked = 0;
+  for (const file of files) {
+    if (!file.type.startsWith("audio/") && !/\.(mp3|ogg|wav|m4a|flac)$/i.test(file.name)) continue;
+    const matched = matchTrackFromFilename(file.name);
+    if (matched) {
+      customAudioMap[matched.id] = { url: URL.createObjectURL(file), name: file.name };
+      linked++;
+    }
+  }
+  renderTracklist();
+  alert(linked > 0 ? `${linked} piste(s) liée(s) avec succès !` : "Aucun nom de fichier reconnu.");
+});
+
+document.getElementById("input-track-slot").addEventListener("change", (e) => {
+  const file = e.target.files?.[0];
+  if (!file || pendingTrackSlotId === null) return;
+  const targetId = pendingTrackSlotId;
+  pendingTrackSlotId = null;
+  customAudioMap[targetId] = { url: URL.createObjectURL(file), name: file.name };
+  renderTracklist();
+  const targetTrack = BLACKOUT_TRACKS.find((t) => t.id === targetId);
+  if (targetTrack && targetTrack.isCustomSlot) {
+    startTrack(targetTrack);
+  }
+});
+
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+});
+
+document.getElementById("btn-install-pwa").addEventListener("click", async () => {
+  if (deferredInstallPrompt) {
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+  } else {
+    alert("Sur Android (Chrome) : ouvre le menu ⋮ en haut à droite puis appuie sur « Ajouter à l'écran d'accueil » ou « Installer l'application ».");
+  }
+});
+
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("./sw.js").catch(() => {});
+}
+
+renderTracklist();
+</script>
+</body>
+</html>

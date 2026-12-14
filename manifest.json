@@ -1,0 +1,10 @@
+{
+  "name": "BLACKOUT PIANO",
+  "short_name": "BlackoutPiano",
+  "description": "Jeu de rythme 4 touches style Zèbre & Néon Rose avec mode BLACKOUT et piste custom MP3.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#050507",
+  "theme_color": "#ff2fa3",
+  "orientation": "portrait"
+}
