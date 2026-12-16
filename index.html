@@ -2437,13 +2437,33 @@ document.getElementById("btn-install-pwa").addEventListener("click", async () =>
   }
 });
 
-if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("./sw.js").catch(() => {});
+function bootTracklistSafe() {
+  try {
+    renderTracklist();
+  } catch (err) {
+    if (tracklistEl) {
+      tracklistEl.innerHTML = `<div style="color:#ff85c8;font-size:11px;padding:8px;">Erreur affichage liste: ${err && err.message ? err.message : err}</div>`;
+    }
+  }
 }
 
-renderTracklist();
-loadSavedMp3sFromDb();
-checkRepoMusicAvailability();
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("./sw.js?v=15").then((reg) => {
+    reg.update().catch(() => {});
+  }).catch(() => {});
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", () => {
+    bootTracklistSafe();
+    loadSavedMp3sFromDb();
+    checkRepoMusicAvailability();
+  });
+} else {
+  bootTracklistSafe();
+  loadSavedMp3sFromDb();
+  checkRepoMusicAvailability();
+}
 </script>
 </body>
 </html>

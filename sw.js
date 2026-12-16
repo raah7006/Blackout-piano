@@ -1,4 +1,4 @@
-const CACHE_NAME = "blackout-piano-v13";
+const CACHE_NAME = "blackout-piano-v15";
 const ASSETS = ["./", "./index.html", "./manifest.json", "./icon.svg"];
 
 self.addEventListener("install", (event) => {
@@ -19,21 +19,6 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
-  const url = new URL(event.request.url);
-  if (url.pathname.includes("/music/")) {
-    event.respondWith(
-      fetch(event.request)
-        .then((resp) => {
-          if (resp.ok) {
-            const copy = resp.clone();
-            caches.open(CACHE_NAME).then((c) => c.put(event.request, copy)).catch(() => {});
-          }
-          return resp;
-        })
-        .catch(() => caches.match(event.request))
-    );
-    return;
-  }
   event.respondWith(
     fetch(event.request)
       .then((resp) => {
