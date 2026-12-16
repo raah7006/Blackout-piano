@@ -1,4 +1,4 @@
-const CACHE_NAME = "blackout-piano-v22";
+const CACHE_NAME = "blackout-piano-v23";
 const ASSETS = ["./", "./index.html", "./manifest.json", "./icon.svg"];
 
 self.addEventListener("install", (event) => {

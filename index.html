@@ -1133,7 +1133,6 @@ const BLACKOUT_TRACKS = [
   { id: 11, album: "BLACKOUT", title: "Perfect Lover",               file: "music/11_perfect_lover.mp3",     bpm: 124, root: 164.81 },
   { id: 12, album: "BLACKOUT", title: "Why Should I Be Sad",         file: "music/12_why_should_i_be_sad.mp3",bpm: 118, root: 130.81 },
   { id: 51, album: "BLACKOUT", title: "Get Back",                    file: "music/get_back.mp3",              bpm: 128, root: 146.83 },
-  { id: 52, album: "BLACKOUT", title: "I Got a Plan (Get Naked)",    file: "music/i_got_a_plan_get_naked.mp3",bpm: 128, root: 146.83 },
 
   // ALBUM : FEMME FATALE (Britney Spears)
   { id: 13, album: "FEMME FATALE", title: "Till the World Ends",     file: "music/13_till_the_world_ends.mp3",bpm: 132, root: 146.83 },
@@ -1656,48 +1655,53 @@ function generateChartFromBuffer(audioBuffer, diffName, trackBpm = 120) {
   const ch0 = audioBuffer.getChannelData(0);
   const ch1 = audioBuffer.numberOfChannels > 1 ? audioBuffer.getChannelData(1) : ch0;
 
-  // Analyse haute résolution (hop = 10ms) avec séparation graves (kick/basse) vs médiums/aigus (claps/synthés/voix)
+  // Analyse haute résolution (hop = 10ms) centrée sur la bande vocale (240 Hz - 3800 Hz) + graves (kick/basse)
   const hopSec = 0.01;
   const hopSize = Math.max(64, Math.floor(sampleRate * hopSec));
   const winSize = hopSize * 2;
   const frames = [];
 
-  // Filtre passe-bas simple (~180 Hz) pour isoler le kick/basse
   const dt = 1 / sampleRate;
-  const rc = 1 / (2 * Math.PI * 180);
-  const alphaLow = dt / (rc + dt);
-  let lpState = 0;
+  const alphaLow = dt / ((1 / (2 * Math.PI * 180)) + dt);
+  const alphaVocalHigh = dt / ((1 / (2 * Math.PI * 3800)) + dt);
+  const alphaVocalLow = dt / ((1 / (2 * Math.PI * 240)) + dt);
+  let lpLow = 0;
+  let lpVocalCap = 0;
+  let lpVocalSub = 0;
   let prevLowRms = 0;
-  let prevHighRms = 0;
+  let prevVocalRms = 0;
 
   for (let i = 0; i + winSize < ch0.length; i += hopSize) {
     let lowSum = 0;
-    let highSum = 0;
+    let vocalSum = 0;
     for (let j = 0; j < winSize; j += 2) {
       const mono = (ch0[i + j] + ch1[i + j]) * 0.5;
-      lpState += alphaLow * (mono - lpState);
-      const hp = mono - lpState;
-      lowSum += lpState * lpState;
-      highSum += hp * hp;
+      lpLow += alphaLow * (mono - lpLow);
+      lpVocalCap += alphaVocalHigh * (mono - lpVocalCap);
+      lpVocalSub += alphaVocalLow * (lpVocalCap - lpVocalSub);
+      const vocalBand = lpVocalCap - lpVocalSub;
+
+      lowSum += lpLow * lpLow;
+      vocalSum += vocalBand * vocalBand;
     }
     const nSamples = winSize / 2;
     const lowRms = Math.sqrt(lowSum / nSamples);
-    const highRms = Math.sqrt(highSum / nSamples);
+    const vocalRms = Math.sqrt(vocalSum / nSamples);
 
-    // Enveloppe d'attaque (uniquement les montées brusques d'énergie)
-    const lowOnset = Math.max(0, lowRms - prevLowRms * 0.92);
-    const highOnset = Math.max(0, highRms - prevHighRms * 0.92);
+    // Enveloppe d'attaque : privilégie fortement les attaques vocales / syllabes / vibrato
+    const lowOnset = Math.max(0, lowRms - prevLowRms * 0.94);
+    const vocalOnset = Math.max(0, vocalRms - prevVocalRms * 0.88);
     prevLowRms = lowRms;
-    prevHighRms = highRms;
+    prevVocalRms = vocalRms;
 
     frames.push({
       time: i / sampleRate,
       lowRms,
-      highRms,
-      totalRms: lowRms + highRms,
-      onset: lowOnset * 1.25 + highOnset * 1.0,
+      highRms: vocalRms,
+      totalRms: vocalRms * 1.45 + lowRms * 0.55,
+      onset: vocalOnset * 2.15 + lowOnset * 0.75,
       lowOnset,
-      highOnset
+      highOnset: vocalOnset
     });
   }
 
@@ -1776,14 +1780,16 @@ function generateChartFromBuffer(audioBuffer, diffName, trackBpm = 120) {
     if (slot.time - lastNoteTime < cfg.minGap * 0.78) continue;
 
     let lane;
-    if (slot.lowRatio > 0.56) {
-      // Impact grave (kick / basse) -> alterne naturellement entre D (0) et F (1)
-      lane = lastLane === 0 ? 1 : (lastLane === 1 ? 0 : (slot.isDownbeat ? 0 : 1));
-    } else if (slot.lowRatio < 0.44) {
-      // Impact aigu / vocal / clap -> alterne naturellement entre J (2) et K (3)
-      lane = lastLane === 3 ? 2 : (lastLane === 2 ? 3 : (slot.isDownbeat ? 3 : 2));
+    if (slot.lowRatio < 0.52) {
+      // Présence vocale / médiums-aigus marquée -> couvre les pistes expressives (F=1, J=2, K=3)
+      const vocalLanes = [1, 2, 3, 2];
+      lane = vocalLanes[candidateIndex % vocalLanes.length];
+      if (lane === lastLane) lane = (lane === 2) ? 1 : 2;
+    } else if (slot.lowRatio > 0.68) {
+      // Kick / basse pure -> D (0) ou F (1)
+      lane = lastLane === 0 ? 1 : 0;
     } else {
-      // Mélange équilibré -> progression fluide sur les pistes intérieures/extérieures
+      // Phrasé mixte voix + beat
       lane = (lastLane + 1) % 4;
     }
     lastLane = lane;
@@ -2109,7 +2115,9 @@ function triggerJudgement(label, pts, lane) {
 
   const isBoActive = audioCtx && audioCtx.currentTime < overdriveUntil && gameScreen.classList.contains("bo");
   if (!isBoActive) {
-    const hypeGain = label.includes("HOLD") ? 4.5 : (label.includes("PERFECT") ? 3.0 : 2.1);
+    const diffHypeScale = currentDiff === "CHILL" ? 0.52 : (currentDiff === "CLUB" ? 0.44 : 0.36);
+    const baseGain = label.includes("HOLD") ? 4.2 : (label.includes("PERFECT") ? 2.8 : 1.7);
+    const hypeGain = baseGain * diffHypeScale;
     hype = Math.min(100, hype + hypeGain);
     if (hype >= 100) {
       activateBlackoutMode();
@@ -2131,7 +2139,7 @@ function triggerMiss(lane) {
   totalJudged++;
   const isBoActive = audioCtx && audioCtx.currentTime < overdriveUntil && gameScreen.classList.contains("bo");
   if (!isBoActive) {
-    hype = Math.max(0, hype - 9.5);
+    hype = Math.max(0, hype - 14);
   }
   judgementPopup.textContent = "MISS";
   judgementPopup.classList.add("show");
@@ -2263,7 +2271,8 @@ function loopGame() {
         hn.lastTickTime = now;
         score += 30 * getMultiplier();
         if (!isBoActive) {
-          hype = Math.min(100, hype + 0.65);
+          const holdTickScale = currentDiff === "CHILL" ? 0.45 : (currentDiff === "CLUB" ? 0.36 : 0.28);
+          hype = Math.min(100, hype + 0.65 * holdTickScale);
           if (hype >= 100) activateBlackoutMode();
         }
         spawnSparkles(lane, 2);
@@ -2648,7 +2657,7 @@ function bootTracklistSafe() {
 }
 
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("./sw.js?v=22").then((reg) => {
+  navigator.serviceWorker.register("./sw.js?v=23").then((reg) => {
     reg.update().catch(() => {});
   }).catch(() => {});
 }
