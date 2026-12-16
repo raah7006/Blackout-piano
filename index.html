@@ -1047,8 +1047,11 @@
 
     <div class="game-top-hud">
       <div class="hud-row-top">
-        <button id="btn-back-menu" class="chrome-pill menu-pill-btn">◄ MENU</button>
-        <div id="hud-song-title" class="chrome-pill song-pill">CUSTOM</div><div id="hud-audio-status" style="font-family:'Orbitron',sans-serif;font-size:8.5px;font-weight:800;color:#ff85c8;text-align:center;letter-spacing:0.5px;margin-top:-2px;">AUDIO: PRÊT</div>
+        <div style="display:flex;gap:5px;align-items:center;">
+          <button id="btn-back-menu" class="chrome-pill menu-pill-btn">◄ MENU</button>
+          <button id="btn-pause-game" class="chrome-pill menu-pill-btn">❚❚ PAUSE</button>
+        </div>
+        <div id="hud-song-title" class="chrome-pill song-pill">CUSTOM</div>
         <div class="score-box">
           <div class="score-label">SCORE</div>
           <div id="hud-score" class="score-value">000000</div>
@@ -1085,6 +1088,18 @@
       <button class="piano-key" data-lane="1"><span class="key-letter">F</span></button>
       <button class="piano-key" data-lane="2"><span class="key-letter">J</span></button>
       <button class="piano-key" data-lane="3"><span class="key-letter">K</span></button>
+    </div>
+
+    <div id="pause-overlay" class="result-overlay" style="z-index:35;">
+      <div class="result-card" style="max-width:310px;">
+        <div class="menu-subtag">PAUSE</div>
+        <div style="font-family:'Orbitron',sans-serif;font-size:18px;font-weight:900;margin:8px 0 14px;">JEU EN PAUSE</div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <button id="btn-resume-game" class="chrome-pill ctrl-btn pink-accent" style="padding:10px;">▶ REPRENDRE</button>
+          <button id="btn-pause-restart" class="chrome-pill ctrl-btn" style="padding:10px;">↻ RECOMMENCER</button>
+          <button id="btn-pause-menu" class="chrome-pill ctrl-btn" style="padding:10px;">◄ MENU</button>
+        </div>
+      </div>
     </div>
 
     <div id="result-overlay" class="result-overlay">
@@ -1132,6 +1147,8 @@ const BLACKOUT_TRACKS = [
   { id: 10, album: "BLACKOUT", title: "Ooh Ooh Baby",                file: "music/10_ooh_ooh_baby.mp3",      bpm: 108, root: 146.83 },
   { id: 11, album: "BLACKOUT", title: "Perfect Lover",               file: "music/11_perfect_lover.mp3",     bpm: 124, root: 164.81 },
   { id: 12, album: "BLACKOUT", title: "Why Should I Be Sad",         file: "music/12_why_should_i_be_sad.mp3",bpm: 118, root: 130.81 },
+  { id: 51, album: "BLACKOUT", title: "Get Back",                    file: "music/get_back.mp3",              bpm: 128, root: 146.83 },
+  { id: 52, album: "BLACKOUT", title: "I Got a Plan (Get Naked)",    file: "music/i_got_a_plan_get_naked.mp3",bpm: 128, root: 146.83 },
 
   // ALBUM : FEMME FATALE (Britney Spears)
   { id: 13, album: "FEMME FATALE", title: "Till the World Ends",     file: "music/13_till_the_world_ends.mp3",bpm: 132, root: 146.83 },
@@ -1146,6 +1163,7 @@ const BLACKOUT_TRACKS = [
   { id: 22, album: "FEMME FATALE", title: "Trip to Your Heart",      file: "music/22_trip_to_your_heart.mp3", bpm: 126, root: 146.83 },
   { id: 23, album: "FEMME FATALE", title: "Gasoline",                file: "music/23_gasoline.mp3",           bpm: 130, root: 164.81 },
   { id: 24, album: "FEMME FATALE", title: "Criminal",                file: "music/24_criminal.mp3",           bpm: 112, root: 130.81 },
+  { id: 49, album: "FEMME FATALE", title: "Up N Down",               file: "music/up_n_down.mp3",             bpm: 128, root: 146.83 },
 
   // ALBUM : IN THE ZONE (Britney Spears)
   { id: 25, album: "IN THE ZONE", title: "American Life",            file: "music/25_american_life.mp3",     bpm: 118, root: 146.83 },
@@ -1161,6 +1179,7 @@ const BLACKOUT_TRACKS = [
   { id: 35, album: "IN THE ZONE", title: "Touch of My Hand",        file: "music/35_touch_of_my_hand.mp3",   bpm: 114, root: 164.81 },
   { id: 36, album: "IN THE ZONE", title: "The Answer",              file: "music/36_the_answer.mp3",         bpm: 126, root: 130.81 },
   { id: 37, album: "IN THE ZONE", title: "Outrageous",              file: "music/37_outrageous.mp3",         bpm: 123, root: 138.59 },
+  { id: 50, album: "IN THE ZONE", title: "I Got That Boom Boom",      file: "music/i_got_that_boom_boom.mp3",  bpm: 126, root: 130.81 },
 
   // ALBUM : PARIS (Paris Hilton)
   { id: 38, album: "PARIS", title: "Turn It Up",                   file: "music/38_turn_it_up.mp3",         bpm: 126, root: 146.83 },
@@ -1398,26 +1417,64 @@ const ALBUM_LABELS = {
   "PARIS": "💿 PARIS — PARIS HILTON"
 };
 
+function getCandidateAudioUrls(track) {
+  const urls = [];
+  const slug = track.title
+    .toLowerCase()
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_|_$/g, "");
+  if (slug) {
+    urls.push(`music/${slug}.mp3`);
+  }
+  if (track.file && !urls.includes(track.file)) {
+    urls.push(track.file);
+  }
+  return urls;
+}
+
+async function resolveRepoAudioResponse(track) {
+  const candidates = getCandidateAudioUrls(track);
+  for (const basePath of candidates) {
+    const bustUrl = `${basePath}?v=${Date.now().toString().slice(-5)}`;
+    try {
+      const resp = await fetch(bustUrl, { cache: "no-store" });
+      if (!resp.ok) continue;
+      const cType = (resp.headers.get("content-type") || "").toLowerCase();
+      if (cType.includes("text/html")) continue;
+      const arrBuf = await resp.arrayBuffer();
+      if (!arrBuf || arrBuf.byteLength < 64) continue;
+      return { path: basePath, cType, arrBuf };
+    } catch (_) {}
+  }
+  return null;
+}
+
 async function checkRepoMusicAvailability() {
   if (repoProbeStarted) return;
   repoProbeStarted = true;
   let changed = false;
   for (const track of BLACKOUT_TRACKS) {
-    if (!track.file) continue;
-    try {
-      const bustUrl = `${track.file}?v=${Date.now().toString().slice(-5)}`;
-      let resp = await fetch(bustUrl, { method: "HEAD", cache: "no-store" });
-      if (!resp.ok && resp.status === 405) {
-        resp = await fetch(bustUrl, { method: "GET", headers: { Range: "bytes=0-1" }, cache: "no-store" });
-      }
-      const cType = (resp.headers.get("content-type") || "").toLowerCase();
-      const exists = resp.ok && !cType.includes("text/html");
-      if (repoMusicMap[track.id] !== exists) {
-        repoMusicMap[track.id] = exists;
-        changed = true;
-      }
-    } catch (_) {
-      repoMusicMap[track.id] = false;
+    if (!track.file && !track.title) continue;
+    const candidates = getCandidateAudioUrls(track);
+    let exists = false;
+    for (const basePath of candidates) {
+      try {
+        const bustUrl = `${basePath}?v=${Date.now().toString().slice(-5)}`;
+        let resp = await fetch(bustUrl, { method: "HEAD", cache: "no-store" });
+        if (!resp.ok && resp.status === 405) {
+          resp = await fetch(bustUrl, { method: "GET", headers: { Range: "bytes=0-1" }, cache: "no-store" });
+        }
+        const cType = (resp.headers.get("content-type") || "").toLowerCase();
+        if (resp.ok && !cType.includes("text/html")) {
+          exists = true;
+          break;
+        }
+      } catch (_) {}
+    }
+    if (repoMusicMap[track.id] !== exists) {
+      repoMusicMap[track.id] = exists;
+      changed = true;
     }
   }
   if (changed) {
@@ -1881,21 +1938,13 @@ async function loadAudioForTrack(track) {
       return buildFallbackSynthBuffer(track);
     }
   }
-  if (track.file) {
-    const url = `${track.file}?t=${Date.now()}`;
-    try {
-      const resp = await fetch(url, { cache: "no-store" });
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      const cType = (resp.headers.get("content-type") || "").toLowerCase();
-      if (cType.includes("text/html")) throw new Error("réponse HTML au lieu d'un MP3");
-      const arrBuf = await resp.arrayBuffer();
-      if (!arrBuf || arrBuf.byteLength < 64) throw new Error("fichier vide/trop court");
+  if (track.file || track.title) {
+    const found = await resolveRepoAudioResponse(track);
+    if (found) {
+      const { cType, arrBuf } = found;
       repoMusicMap[track.id] = true;
       try {
-        const buf = await decodeWithPromise(arrBuf);
-        lastAudioSourceReason = `MP3 GITHUB (${track.file})`;
-        if (statusEl) statusEl.textContent = `♪ ${lastAudioSourceReason}`;
-        return buf;
+        return await decodeWithPromise(arrBuf);
       } catch (decodeErr) {
         const blob = new Blob([arrBuf], { type: cType && cType !== "application/octet-stream" ? cType : "audio/mpeg" });
         const blobUrl = URL.createObjectURL(blob);
@@ -1923,15 +1972,8 @@ async function loadAudioForTrack(track) {
           htmlAudioEl.load();
         });
         useHtmlAudioFallback = true;
-        lastAudioSourceReason = `MP3 STREAM (${track.file})`;
-        if (statusEl) statusEl.textContent = `♪ ${lastAudioSourceReason}`;
         return buildFallbackSynthBuffer(track);
       }
-    } catch (err) {
-      const reason = err && err.message ? err.message : "introuvable";
-      lastAudioSourceReason = `SYNTH (${track.file} : ${reason})`;
-      if (statusEl) statusEl.textContent = `⚠ ${lastAudioSourceReason}`;
-      return buildFallbackSynthBuffer(track);
     }
   }
   lastAudioSourceReason = "SYNTH";
@@ -1993,6 +2035,8 @@ async function startTrack(track) {
 
 function stopPlayback() {
   isPlaying = false;
+  isPaused = false;
+  document.getElementById("pause-overlay")?.classList.remove("show");
   clearTimeout(boTimer);
   if (rafId) cancelAnimationFrame(rafId);
   stopHtmlAudioFallback();
@@ -2003,12 +2047,58 @@ function stopPlayback() {
   }
 }
 
+let isPaused = false;
+let pausedSongTime = 0;
+
 function getSongTime() {
-  if (!audioCtx || !isPlaying) return 0;
+  if (!audioCtx || (!isPlaying && !isPaused)) return 0;
+  if (isPaused) return pausedSongTime;
   if (useHtmlAudioFallback && htmlAudioEl && !isNaN(htmlAudioEl.currentTime)) {
     return htmlAudioEl.currentTime - (audioOffsetMs / 1000);
   }
   return (audioCtx.currentTime - songStartTime) - (audioOffsetMs / 1000);
+}
+
+function pauseGame() {
+  if (!isPlaying || isPaused) return;
+  pausedSongTime = getSongTime();
+  isPaused = true;
+  isPlaying = false;
+  if (rafId) {
+    cancelAnimationFrame(rafId);
+    rafId = null;
+  }
+  if (useHtmlAudioFallback && htmlAudioEl) {
+    try { htmlAudioEl.pause(); } catch (_) {}
+  } else if (sourceNode) {
+    try { sourceNode.stop(); } catch (_) {}
+    try { sourceNode.disconnect(); } catch (_) {}
+    sourceNode = null;
+  }
+  document.getElementById("pause-overlay")?.classList.add("show");
+}
+
+function resumeGame() {
+  if (!isPaused || !currentBuffer) return;
+  document.getElementById("pause-overlay")?.classList.remove("show");
+  const resumePos = Math.max(0, Math.min(currentBuffer.duration - 0.05, pausedSongTime + (audioOffsetMs / 1000)));
+  isPaused = false;
+  isPlaying = true;
+
+  if (useHtmlAudioFallback && htmlAudioEl) {
+    htmlAudioEl.currentTime = resumePos;
+    htmlAudioEl.play().catch(() => {});
+  } else {
+    sourceNode = audioCtx.createBufferSource();
+    sourceNode.buffer = currentBuffer;
+    sourceNode.connect(masterGain);
+    songStartTime = audioCtx.currentTime - resumePos;
+    sourceNode.start(0, resumePos);
+    sourceNode.onended = () => {
+      if (isPlaying) finishSession();
+    };
+  }
+  loopGame();
 }
 
 function getMultiplier() {
@@ -2143,12 +2233,15 @@ function updateHud(force) {
     lastHypeRounded = hr;
     hudHypeFill.style.width = `${hr}%`;
   }
-  const cur = Math.max(0, Math.floor(getSongTime()));
-  if (force || cur !== lastHudSec) {
-    lastHudSec = cur;
-    const m = Math.floor(cur / 60);
-    const s = String(cur % 60).padStart(2, "0");
-    hudTime.textContent = `${m}:${s}`;
+  const totalDur = useHtmlAudioFallback && htmlAudioEl && isFinite(htmlAudioEl.duration) && htmlAudioEl.duration > 0
+    ? htmlAudioEl.duration
+    : (currentBuffer ? currentBuffer.duration : 0);
+  const rem = totalDur > 0 ? Math.max(0, Math.ceil(totalDur - Math.max(0, getSongTime()))) : Math.max(0, Math.floor(getSongTime()));
+  if (force || rem !== lastHudSec) {
+    lastHudSec = rem;
+    const m = Math.floor(rem / 60);
+    const s = String(rem % 60).padStart(2, "0");
+    hudTime.textContent = totalDur > 0 ? `-${m}:${s}` : `${m}:${s}`;
   }
 }
 
@@ -2453,6 +2546,23 @@ document.getElementById("btn-back-menu").addEventListener("click", () => {
 });
 
 document.getElementById("btn-res-menu").addEventListener("click", () => {
+  endBlackoutMode();
+  resultOverlay.classList.remove("show");
+  showScreen("menu");
+});
+
+
+document.getElementById("btn-pause-game")?.addEventListener("click", () => {
+  if (isPlaying) pauseGame();
+  else if (isPaused) resumeGame();
+});
+document.getElementById("btn-resume-game")?.addEventListener("click", resumeGame);
+document.getElementById("btn-pause-restart")?.addEventListener("click", () => {
+  document.getElementById("pause-overlay")?.classList.remove("show");
+  startTrack(activeTrack);
+});
+document.getElementById("btn-pause-menu")?.addEventListener("click", () => {
+  stopPlayback();
   endBlackoutMode();
   resultOverlay.classList.remove("show");
   showScreen("menu");
