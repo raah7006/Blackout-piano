@@ -1655,208 +1655,302 @@ function generateChartFromBuffer(audioBuffer, diffName, trackBpm = 120) {
   const ch0 = audioBuffer.getChannelData(0);
   const ch1 = audioBuffer.numberOfChannels > 1 ? audioBuffer.getChannelData(1) : ch0;
 
-  // Analyse haute résolution (hop = 10ms) centrée sur la bande vocale (240 Hz - 3800 Hz) + graves (kick/basse)
+  // Analyse 10 ms : séparation en 3 bandes utiles pour voix + mélodie + beat
+  // 1) Low (< 170 Hz) : kick & basse
+  // 2) Vocal/Lead (280 Hz - 3400 Hz) : voix principale / formants / hook mélodique
+  // 3) High/Air (3400 Hz - 8000 Hz) : consonnes vocales / synthés brillants / hats
   const hopSec = 0.01;
   const hopSize = Math.max(64, Math.floor(sampleRate * hopSec));
   const winSize = hopSize * 2;
-  const frames = [];
-
   const dt = 1 / sampleRate;
-  const alphaLow = dt / ((1 / (2 * Math.PI * 180)) + dt);
-  const alphaVocalHigh = dt / ((1 / (2 * Math.PI * 3800)) + dt);
-  const alphaVocalLow = dt / ((1 / (2 * Math.PI * 240)) + dt);
-  let lpLow = 0;
-  let lpVocalCap = 0;
-  let lpVocalSub = 0;
-  let prevLowRms = 0;
-  let prevVocalRms = 0;
 
+  const aLow = dt / ((1 / (2 * Math.PI * 170)) + dt);
+  const aVocalHi = dt / ((1 / (2 * Math.PI * 3400)) + dt);
+  const aVocalLo = dt / ((1 / (2 * Math.PI * 280)) + dt);
+  const aAirHi = dt / ((1 / (2 * Math.PI * 8000)) + dt);
+
+  let lpLow = 0;
+  let lpVocalHi = 0;
+  let lpVocalLo = 0;
+  let lpAirHi = 0;
+
+  let prevVocal = 0;
+  let prevLow = 0;
+  let prevAir = 0;
+
+  // Suivi de fréquence instantanée par passage par zéro sur la bande vocale (pour suivre la hauteur mélodique)
+  let prevVocalSample = 0;
+  let zeroCrossings = 0;
+  let pitchSamples = 0;
+
+  const frames = [];
   for (let i = 0; i + winSize < ch0.length; i += hopSize) {
-    let lowSum = 0;
-    let vocalSum = 0;
+    let lowSq = 0;
+    let vocalSq = 0;
+    let airSq = 0;
+    zeroCrossings = 0;
+    pitchSamples = 0;
+
     for (let j = 0; j < winSize; j += 2) {
       const mono = (ch0[i + j] + ch1[i + j]) * 0.5;
-      lpLow += alphaLow * (mono - lpLow);
-      lpVocalCap += alphaVocalHigh * (mono - lpVocalCap);
-      lpVocalSub += alphaVocalLow * (lpVocalCap - lpVocalSub);
-      const vocalBand = lpVocalCap - lpVocalSub;
+      lpLow += aLow * (mono - lpLow);
+      lpVocalHi += aVocalHi * (mono - lpVocalHi);
+      lpVocalLo += aVocalLo * (lpVocalHi - lpVocalLo);
+      const vocalSample = lpVocalHi - lpVocalLo;
 
-      lowSum += lpLow * lpLow;
-      vocalSum += vocalBand * vocalBand;
+      lpAirHi += aAirHi * (mono - lpAirHi);
+      const airSample = lpAirHi - lpVocalHi;
+
+      lowSq += lpLow * lpLow;
+      vocalSq += vocalSample * vocalSample;
+      airSq += airSample * airSample;
+
+      if ((prevVocalSample <= 0 && vocalSample > 0) || (prevVocalSample >= 0 && vocalSample < 0)) {
+        zeroCrossings++;
+      }
+      prevVocalSample = vocalSample;
+      pitchSamples++;
     }
-    const nSamples = winSize / 2;
-    const lowRms = Math.sqrt(lowSum / nSamples);
-    const vocalRms = Math.sqrt(vocalSum / nSamples);
 
-    // Enveloppe d'attaque : privilégie fortement les attaques vocales / syllabes / vibrato
-    const lowOnset = Math.max(0, lowRms - prevLowRms * 0.94);
-    const vocalOnset = Math.max(0, vocalRms - prevVocalRms * 0.88);
-    prevLowRms = lowRms;
-    prevVocalRms = vocalRms;
+    const n = winSize / 2;
+    const lowRms = Math.sqrt(lowSq / n);
+    const vocalRms = Math.sqrt(vocalSq / n);
+    const airRms = Math.sqrt(airSq / n);
+
+    // Fréquence estimée en Hz (0.5 * zeroCrossings / durée)
+    const estFreq = (zeroCrossings * 0.5) / (n * dt);
+
+    // Flux d'attaque : détecte les départs de syllabes, vibratos et notes mélodiques
+    const vocalFlux = Math.max(0, vocalRms - prevVocal * 0.85);
+    const lowFlux = Math.max(0, lowRms - prevLow * 0.90);
+    const airFlux = Math.max(0, airRms - prevAir * 0.86);
+
+    prevVocal = vocalRms;
+    prevLow = lowRms;
+    prevAir = airRms;
+
+    // Score combiné privilégiant la voix + mélodie tout en gardant l'ancrage rythmique
+    const melodyVocalScore = vocalFlux * 2.4 + airFlux * 0.85 + lowFlux * 0.55;
 
     frames.push({
       time: i / sampleRate,
       lowRms,
-      highRms: vocalRms,
-      totalRms: vocalRms * 1.45 + lowRms * 0.55,
-      onset: vocalOnset * 2.15 + lowOnset * 0.75,
-      lowOnset,
-      highOnset: vocalOnset
+      vocalRms,
+      airRms,
+      totalEnergy: vocalRms * 1.55 + airRms * 0.65 + lowRms * 0.65,
+      vocalFlux,
+      lowFlux,
+      airFlux,
+      score: melodyVocalScore,
+      estFreq
     });
   }
 
-  if (frames.length < 20) return [];
+  if (frames.length < 25) return [];
 
-  // 1. Trouver l'ancrage rythmique (phase du premier vrai temps fort sur la grille BPM)
-  const bpm = Math.max(85, Math.min(165, trackBpm || 120));
-  const beatDur = 60 / bpm;
-  const subdiv = diffName === "CHILL" ? 1 : (diffName === "CLUB" ? 2 : 4); // noire / croche / double-croche
-  const stepDur = beatDur / subdiv;
+  // Estimation automatique du tempo local par autocorrélation d'énergie (avec fallback sur trackBpm)
+  const minLag = Math.max(20, Math.round((60 / 160) / hopSec));
+  const maxLag = Math.min(frames.length - 1, Math.round((60 / 85) / hopSec));
+  let bestLag = Math.round((60 / Math.max(85, Math.min(160, trackBpm || 120))) / hopSec);
+  let bestCorr = -1;
 
+  const sampleStart = Math.min(frames.length - maxLag - 1, Math.round(4 / hopSec));
+  const sampleEnd = Math.min(frames.length - maxLag - 1, Math.round(48 / hopSec));
+  if (sampleEnd > sampleStart + 40) {
+    for (let lag = minLag; lag <= maxLag; lag++) {
+      let c = 0;
+      for (let idx = sampleStart; idx < sampleEnd; idx++) {
+        c += frames[idx].score * frames[idx + lag].score;
+      }
+      // Léger bonus vers le BPM connu de la piste pour éviter les octaves fausses
+      const bpmFromLag = 60 / (lag * hopSec);
+      const bpmDiff = Math.abs(bpmFromLag - (trackBpm || 120));
+      const weighted = c * (1 - Math.min(0.25, bpmDiff * 0.004));
+      if (weighted > bestCorr) {
+        bestCorr = weighted;
+        bestLag = lag;
+      }
+    }
+  }
+
+  const detectedBpm = Math.max(85, Math.min(160, 60 / (bestLag * hopSec)));
+  const beatDur = 60 / detectedBpm;
+
+  // Trouver l'alignement exact de phase (0..beatDur) sur les pics de voix & mélodie
   let bestPhase = 0;
   let bestPhaseScore = -1;
-  const phaseSteps = 32;
-  for (let p = 0; p < phaseSteps; p++) {
-    const phase = (p / phaseSteps) * beatDur;
-    let scoreSum = 0;
-    for (let t = phase + 0.8; t < Math.min(45, frames[frames.length - 1].time); t += beatDur) {
+  for (let p = 0; p < 40; p++) {
+    const phase = (p / 40) * beatDur;
+    let sum = 0;
+    for (let t = phase + 0.5; t < Math.min(frames[frames.length - 1].time - 0.5, 65); t += beatDur * 0.5) {
       const idx = Math.min(frames.length - 1, Math.round(t / hopSec));
-      scoreSum += frames[idx].onset;
+      sum += frames[idx].score;
     }
-    if (scoreSum > bestPhaseScore) {
-      bestPhaseScore = scoreSum;
+    if (sum > bestPhaseScore) {
+      bestPhaseScore = sum;
       bestPhase = phase;
     }
   }
 
-  // 2. Parcourir la grille rythmique alignée sur le tempo du morceau
-  const gridSlots = [];
-  const totalDuration = frames[frames.length - 1].time - 0.8;
-  const radiusFrames = Math.max(2, Math.round(0.035 / hopSec)); // fenêtre de ±35ms autour du temps
+  // Détection directe des pics mélodiques/vocaux (sans enfermer uniquement sur des subdivisions rigides)
+  // puis quantification douce vers le beat/demi-beat/quart de beat le plus proche quand l'écart est faible (< 32 ms)
+  const rawPeaks = [];
+  const winHalf = diffName === "CHILL" ? 14 : (diffName === "CLUB" ? 9 : 6); // 140ms / 90ms / 60ms
+  const minPeakGap = diffName === "CHILL" ? 0.30 : (diffName === "CLUB" ? 0.19 : 0.13);
+  const snapTolerance = diffName === "CHILL" ? 0.035 : (diffName === "CLUB" ? 0.028 : 0.022);
 
-  for (let gridT = bestPhase + 0.8; gridT < totalDuration; gridT += stepDur) {
-    const centerIdx = Math.round(gridT / hopSec);
-    if (centerIdx < radiusFrames || centerIdx >= frames.length - radiusFrames) continue;
-
-    // Chercher le pic exact d'attaque autour du temps de grille
-    let peakIdx = centerIdx;
-    let peakOnset = -1;
-    for (let k = centerIdx - radiusFrames; k <= centerIdx + radiusFrames; k++) {
-      if (frames[k].onset > peakOnset) {
-        peakOnset = frames[k].onset;
-        peakIdx = k;
+  for (let i = winHalf; i < frames.length - winHalf; i++) {
+    const cur = frames[i];
+    let isLocalMax = true;
+    for (let j = i - winHalf; j <= i + winHalf; j++) {
+      if (j !== i && frames[j].score > cur.score) {
+        isLocalMax = false;
+        break;
       }
     }
+    if (!isLocalMax) continue;
 
-    // Moyenne locale sur ±0.7s pour s'adapter aux couplets calmes vs refrains forts
-    const winStart = Math.max(0, peakIdx - 70);
-    const winEnd = Math.min(frames.length - 1, peakIdx + 70);
-    let localSum = 0;
-    for (let k = winStart; k <= winEnd; k++) localSum += frames[k].onset;
-    const localAvg = localSum / (winEnd - winStart + 1);
+    // Moyenne locale glissante (±0.85s) pour suivre les variations d'intensité (couplet / refrain / break vocal)
+    const locStart = Math.max(0, i - 85);
+    const locEnd = Math.min(frames.length - 1, i + 85);
+    let locSum = 0;
+    for (let k = locStart; k <= locEnd; k++) locSum += frames[k].score;
+    const locAvg = locSum / (locEnd - locStart + 1);
 
-    const isDownbeat = Math.abs(((gridT - bestPhase) / beatDur) - Math.round((gridT - bestPhase) / beatDur)) < 0.08;
-    const sens = diffName === "CHILL" ? 1.48 : (diffName === "CLUB" ? 1.28 : 1.12);
-    const dynamicThreshold = localAvg * sens + 0.004;
+    const thresholdMult = diffName === "CHILL" ? 1.38 : (diffName === "CLUB" ? 1.18 : 1.02);
+    if (cur.score > locAvg * thresholdMult && cur.totalEnergy > 0.022) {
+      // Quantisation douce sur la grille rythmique (noire / croche / double-croche)
+      const gridUnit = diffName === "CHILL" ? beatDur * 0.5 : (diffName === "CLUB" ? beatDur * 0.25 : beatDur * 0.25);
+      const stepsFromPhase = Math.round((cur.time - bestPhase) / gridUnit);
+      const snappedTime = Math.max(0.25, bestPhase + stepsFromPhase * gridUnit);
+      const finalTime = Math.abs(snappedTime - cur.time) <= snapTolerance ? snappedTime : cur.time;
 
-    if (peakOnset > dynamicThreshold || (isDownbeat && peakOnset > localAvg * 1.05 && frames[peakIdx].totalRms > 0.03)) {
-      gridSlots.push({
-        time: frames[peakIdx].time,
-        peakIdx,
-        onset: peakOnset,
-        lowRatio: frames[peakIdx].lowOnset / (frames[peakIdx].lowOnset + frames[peakIdx].highOnset + 1e-6),
-        isDownbeat
+      if (rawPeaks.length > 0 && finalTime - rawPeaks[rawPeaks.length - 1].time < minPeakGap) {
+        if (cur.score > rawPeaks[rawPeaks.length - 1].score) {
+          rawPeaks[rawPeaks.length - 1] = {
+            time: finalTime,
+            frameIdx: i,
+            score: cur.score,
+            vocalRms: cur.vocalRms,
+            lowRms: cur.lowRms,
+            estFreq: cur.estFreq
+          };
+        }
+        continue;
+      }
+
+      rawPeaks.push({
+        time: finalTime,
+        frameIdx: i,
+        score: cur.score,
+        vocalRms: cur.vocalRms,
+        lowRms: cur.lowRms,
+        estFreq: cur.estFreq
       });
     }
   }
 
-  // 3. Générer les notes avec attribution musicale des pistes (D/F = graves/kicks, J/K = aigus/claps/voix)
-  const rawEvents = [];
-  let lastNoteTime = -1;
-  let lastLane = -1;
-  let candidateIndex = 0;
+  // Mesure fidèle de la durée d'un son tenu (voix ou mélodie tenue vs syllabe/note brève)
+  // On regarde combien de temps la bande vocale/mélodique reste active au-dessus d'un seuil relatif à l'attaque
+  const events = [];
+  let prevFreq = 0;
+  let prevLane = -1;
 
-  for (const slot of gridSlots) {
-    if (slot.time - lastNoteTime < cfg.minGap * 0.78) continue;
+  for (let idx = 0; idx < rawPeaks.length; idx++) {
+    const pk = rawPeaks[idx];
+    const startFrame = pk.frameIdx;
+    const attackEnergy = Math.max(frames[startFrame].vocalRms * 1.4 + frames[startFrame].airRms * 0.5, 0.015);
+    const sustainThreshold = attackEnergy * 0.62;
 
-    let lane;
-    if (slot.lowRatio < 0.52) {
-      // Présence vocale / médiums-aigus marquée -> couvre les pistes expressives (F=1, J=2, K=3)
-      const vocalLanes = [1, 2, 3, 2];
-      lane = vocalLanes[candidateIndex % vocalLanes.length];
-      if (lane === lastLane) lane = (lane === 2) ? 1 : 2;
-    } else if (slot.lowRatio > 0.68) {
-      // Kick / basse pure -> D (0) ou F (1)
-      lane = lastLane === 0 ? 1 : 0;
-    } else {
-      // Phrasé mixte voix + beat
-      lane = (lastLane + 1) % 4;
-    }
-    lastLane = lane;
+    let activeFrames = 0;
+    const maxLookahead = Math.min(frames.length - 1, startFrame + Math.round(2.6 / hopSec));
+    let dropStreak = 0;
 
-    const isHoldNote = (candidateIndex % 5) === 0;
-    candidateIndex++;
-
-    // Mesurer la tenue réelle de l'énergie après l'attaque
-    const baseRms = frames[slot.peakIdx].totalRms;
-    let sustainFrames = 0;
-    for (let k = slot.peakIdx + 1; k < Math.min(frames.length, slot.peakIdx + 180); k++) {
-      if (frames[k].totalRms >= baseRms * 0.58) {
-        sustainFrames++;
-      } else {
+    for (let k = startFrame + 1; k <= maxLookahead; k++) {
+      const f = frames[k];
+      // Si une nouvelle attaque forte démarre avant la fin, on coupe la tenue juste avant
+      if (k > startFrame + 6 && f.vocalFlux > attackEnergy * 0.72) {
         break;
       }
+      const curSust = f.vocalRms * 1.4 + f.airRms * 0.5;
+      if (curSust >= sustainThreshold) {
+        activeFrames += 1 + dropStreak;
+        dropStreak = 0;
+      } else {
+        dropStreak++;
+        // Tolérance de 40 ms (4 frames) pour le vibrato ou légère respiration dans un son tenu
+        if (dropStreak > 4) break;
+      }
     }
-    const sustainSec = sustainFrames * hopSec;
-    const holdDuration = isHoldNote
-      ? Math.min(2.35, Math.max(0.68, Math.round((sustainSec * cfg.holdBoost + 0.55) / beatDur) * beatDur || 0.75))
-      : 0;
 
-    rawEvents.push({
-      id: rawEvents.length + 1,
+    const rawSustainSec = activeFrames * hopSec;
+    const nextPeakTime = idx + 1 < rawPeaks.length ? rawPeaks[idx + 1].time : (pk.time + 2.5);
+    const spaceBeforeNext = nextPeakTime - pk.time;
+
+    // Son tenu seulement si la tenue réelle dépasse ~0.52s (soit ~1 temps ou plus) et qu'il y a de la place
+    let duration = 0;
+    if (rawSustainSec >= 0.52 && spaceBeforeNext >= 0.62) {
+      // Arrondi propre sur la subdivision du beat pour rester "on beat"
+      const snapUnit = beatDur * 0.5;
+      const quantizedHold = Math.round(rawSustainSec / snapUnit) * snapUnit;
+      const maxFit = Math.max(0, spaceBeforeNext - 0.16);
+      const candidateHold = Math.min(2.4, Math.max(0.55, quantizedHold));
+      if (candidateHold <= maxFit && candidateHold >= 0.55) {
+        duration = candidateHold;
+      }
+    }
+
+    // Attribution des 4 pistes (D=0, F=1, J=2, K=3) selon la mélodie/voix et le beat
+    let lane;
+    const vocalShare = pk.vocalRms / (pk.vocalRms + pk.lowRms + 1e-6);
+    if (vocalShare > 0.56) {
+      // Mélodie / voix : suit la variation de hauteur (estFreq) quand disponible, sinon progresse sur F / J / K
+      if (pk.estFreq > 220 && prevFreq > 220) {
+        const deltaHz = pk.estFreq - prevFreq;
+        if (Math.abs(deltaHz) < 18) {
+          lane = prevLane >= 1 ? prevLane : 2;
+        } else if (deltaHz > 0) {
+          lane = Math.min(3, Math.max(1, (prevLane < 1 ? 1 : prevLane) + 1));
+        } else {
+          lane = Math.max(1, (prevLane <= 1 ? 2 : prevLane) - 1);
+        }
+      } else {
+        const melodicCycle = [2, 1, 3, 2, 1];
+        lane = melodicCycle[idx % melodicCycle.length];
+      }
+      if (lane === prevLane && duration === 0) {
+        lane = lane === 2 ? 1 : (lane === 1 ? 2 : 2);
+      }
+    } else {
+      // Impact plus grave / rythmique : D (0) ou F (1)
+      lane = prevLane === 0 ? 1 : 0;
+    }
+
+    if (pk.estFreq > 120) prevFreq = pk.estFreq;
+    prevLane = lane;
+
+    events.push({
+      id: events.length + 1,
       lane,
-      time: slot.time,
-      duration: holdDuration,
+      time: pk.time,
+      duration,
       hit: false,
       missed: false,
       holding: false,
       holdCompleted: false,
-      lastTickTime: slot.time
+      lastTickTime: pk.time
     });
-    lastNoteTime = slot.time;
   }
 
-  const perLane = [[], [], [], []];
-  for (const ev of rawEvents) perLane[ev.lane].push(ev);
-
-  for (let l = 0; l < 4; l++) {
-    const col = perLane[l];
-    for (let i = 0; i < col.length; i++) {
-      const cur = col[i];
-      const nxt = col[i + 1];
-      if (cur.duration > 0 && nxt) {
-        const maxAllowed = (nxt.time - cur.time) - 0.14;
-        if (maxAllowed < 0.55) {
-          cur.duration = 0;
-        } else {
-          cur.duration = Math.min(2.4, Math.max(0.68, Math.min(cur.duration * 1.15, maxAllowed)));
-        }
-      }
-    }
-  }
-
-  // Règle anti-extrémité : si une note longue est sur une piste du milieu (F=1 ou J=2),
-  // on supprime les notes courtes qui chevauchent sa durée sur l'extrémité la plus proche (D=0 ou K=3)
-  const holdNotes = rawEvents.filter((ev) => ev.duration > 0 && (ev.lane === 1 || ev.lane === 2));
-  const filteredEvents = rawEvents.filter((ev) => {
+  // Règle anti-extrémité : évite qu'une note courte sur D(0)/K(3) chevauche une note longue sur la piste adjacente
+  const holdNotes = events.filter((ev) => ev.duration > 0 && (ev.lane === 1 || ev.lane === 2));
+  const finalEvents = events.filter((ev) => {
     if (ev.duration > 0) return true;
-    const outerLane = ev.lane === 0 ? 1 : (ev.lane === 3 ? 2 : -1);
-    if (outerLane === -1) return true;
+    const innerLane = ev.lane === 0 ? 1 : (ev.lane === 3 ? 2 : -1);
+    if (innerLane === -1) return true;
     for (const hn of holdNotes) {
-      if (hn.lane === outerLane) {
-        const holdStart = hn.time - 0.08;
-        const holdEnd = hn.time + hn.duration + 0.08;
-        if (ev.time >= holdStart && ev.time <= holdEnd) {
+      if (hn.lane === innerLane) {
+        if (ev.time >= hn.time - 0.08 && ev.time <= hn.time + hn.duration + 0.08) {
           return false;
         }
       }
@@ -1864,7 +1958,7 @@ function generateChartFromBuffer(audioBuffer, diffName, trackBpm = 120) {
     return true;
   });
 
-  return filteredEvents;
+  return finalEvents;
 }
 
 function buildFallbackSynthBuffer(track) {
@@ -2657,7 +2751,7 @@ function bootTracklistSafe() {
 }
 
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("./sw.js?v=23").then((reg) => {
+  navigator.serviceWorker.register("./sw.js?v=24").then((reg) => {
     reg.update().catch(() => {});
   }).catch(() => {});
 }
