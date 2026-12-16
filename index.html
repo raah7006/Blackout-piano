@@ -1218,8 +1218,6 @@ let repoMusicMap = {}; // trackId -> true/false once probed from music/
 let repoProbeStarted = false;
 let currentDiff = localStorage.getItem(DIFF_STORAGE_KEY) || "CHILL";
 let vibrationEnabled = (localStorage.getItem(VIB_STORAGE_KEY) ?? "1") === "1";
-let currentDiff = "CHILL";
-let vibrationEnabled = true;
 let deferredInstallPrompt = null;
 
 // Audio & Game state
@@ -1337,8 +1335,6 @@ async function loadSavedMp3sFromDb() {
       }
     }
     renderTracklist();
-loadSavedMp3sFromDb();
-checkRepoMusicAvailability();
   } catch (_) {}
 }
 
@@ -2446,6 +2442,8 @@ if ("serviceWorker" in navigator) {
 }
 
 renderTracklist();
+loadSavedMp3sFromDb();
+checkRepoMusicAvailability();
 </script>
 </body>
 </html>
