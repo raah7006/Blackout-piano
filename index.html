@@ -1014,7 +1014,7 @@
         <button class="diff-btn active" data-diff="CHILL">CHILL</button>
         <button class="diff-btn" data-diff="CLUB">CLUB</button>
         <button class="diff-btn" data-diff="ICONIC">ICONIC</button>
-        <button class="diff-btn" data-diff="ERECT">ERECT</button>
+        <button class="diff-btn" data-diff="ERECT" style="border-color:#ff2fa3;color:#ff85c8;">ERECT</button>
       </div>
     </div>
 
@@ -1070,10 +1070,10 @@
     </div>
 
     <div class="piano-deck" id="piano-deck">
-      <button class="piano-key" data-lane="0"><span class="key-letter">D</span></button>
-      <button class="piano-key" data-lane="1"><span class="key-letter">F</span></button>
-      <button class="piano-key" data-lane="2"><span class="key-letter">J</span></button>
-      <button class="piano-key" data-lane="3"><span class="key-letter">K</span></button>
+      <button class="piano-key" data-lane="0"><span class="key-letter">D / ←</span></button>
+      <button class="piano-key" data-lane="1"><span class="key-letter">F / ↓</span></button>
+      <button class="piano-key" data-lane="2"><span class="key-letter">J / ↑</span></button>
+      <button class="piano-key" data-lane="3"><span class="key-letter">K / →</span></button>
     </div>
 
     <div id="pause-overlay" class="result-overlay" style="z-index:35;">
@@ -1184,7 +1184,7 @@ const DIFF_CONFIG = {
   CHILL:  { speed: 440, threshold: 0.34, minGap: 0.38, holdChance: 0.20, holdBoost: 1.25 },
   CLUB:   { speed: 560, threshold: 0.26, minGap: 0.28, holdChance: 0.20, holdBoost: 1.35 },
   ICONIC: { speed: 700, threshold: 0.19, minGap: 0.21, holdChance: 0.20, holdBoost: 1.45 },
-  ERECT:  { speed: 880, threshold: 0.12, minGap: 0.11, holdChance: 0.22, holdBoost: 1.55 }
+  ERECT:  { speed: 890, threshold: 0.12, minGap: 0.12, holdChance: 0.24, holdBoost: 1.55 }
 };
 
 const STORAGE_KEY = "blackout_piano_records_v1";
@@ -1798,8 +1798,8 @@ function generateChartFromBuffer(audioBuffer, diffName, trackBpm = 120) {
   // puis quantification douce vers le beat/demi-beat/quart de beat le plus proche quand l'écart est faible (< 32 ms)
   const rawPeaks = [];
   const winHalf = diffName === "CHILL" ? 14 : (diffName === "CLUB" ? 9 : (diffName === "ICONIC" ? 6 : 4)); // 140ms / 90ms / 60ms / 40ms
-  const minPeakGap = diffName === "CHILL" ? 0.30 : (diffName === "CLUB" ? 0.19 : (diffName === "ICONIC" ? 0.13 : 0.08));
-  const snapTolerance = diffName === "CHILL" ? 0.035 : (diffName === "CLUB" ? 0.028 : (diffName === "ICONIC" ? 0.022 : 0.018));
+  const minPeakGap = diffName === "CHILL" ? 0.30 : (diffName === "CLUB" ? 0.19 : (diffName === "ICONIC" ? 0.13 : 0.085));
+  const snapTolerance = diffName === "CHILL" ? 0.035 : (diffName === "CLUB" ? 0.028 : (diffName === "ICONIC" ? 0.022 : 0.016));
 
   for (let i = winHalf; i < frames.length - winHalf; i++) {
     const cur = frames[i];
@@ -1819,10 +1819,11 @@ function generateChartFromBuffer(audioBuffer, diffName, trackBpm = 120) {
     for (let k = locStart; k <= locEnd; k++) locSum += frames[k].score;
     const locAvg = locSum / (locEnd - locStart + 1);
 
-    const thresholdMult = diffName === "CHILL" ? 1.38 : (diffName === "CLUB" ? 1.18 : (diffName === "ICONIC" ? 1.02 : 0.82));
-    if (cur.score > locAvg * thresholdMult && cur.totalEnergy > (diffName === "ERECT" ? 0.014 : 0.022)) {
-      // Quantisation douce sur la grille rythmique (noire / croche / double-croche)
-      const gridUnit = diffName === "CHILL" ? beatDur * 0.5 : (diffName === "CLUB" ? beatDur * 0.25 : (diffName === "ICONIC" ? beatDur * 0.25 : beatDur * 0.125));
+    const thresholdMult = diffName === "CHILL" ? 1.38 : (diffName === "CLUB" ? 1.18 : (diffName === "ICONIC" ? 1.02 : 0.84));
+    const minEnergy = diffName === "ERECT" ? 0.015 : 0.022;
+    if (cur.score > locAvg * thresholdMult && cur.totalEnergy > minEnergy) {
+      // Quantisation douce sur la grille rythmique (noire / croche / double-croche / triple-croche)
+      const gridUnit = diffName === "CHILL" ? beatDur * 0.5 : (diffName === "ERECT" ? beatDur * 0.125 : beatDur * 0.25);
       const stepsFromPhase = Math.round((cur.time - bestPhase) / gridUnit);
       const snappedTime = Math.max(0.25, bestPhase + stepsFromPhase * gridUnit);
       const finalTime = Math.abs(snappedTime - cur.time) <= snapTolerance ? snappedTime : cur.time;
@@ -1942,6 +1943,22 @@ function generateChartFromBuffer(audioBuffer, diffName, trackBpm = 120) {
       holdCompleted: false,
       lastTickTime: pk.time
     });
+
+    // En mode ERECT : ajoute une 2e note simultanée (accord) sur les gros impacts vocaux/basses
+    if (diffName === "ERECT" && duration === 0 && idx % 3 === 0 && pk.score > 0.035) {
+      const chordLane = (lane + 2) % 4;
+      events.push({
+        id: events.length + 1,
+        lane: chordLane,
+        time: pk.time,
+        duration: 0,
+        hit: false,
+        missed: false,
+        holding: false,
+        holdCompleted: false,
+        lastTickTime: pk.time
+      });
+    }
   }
 
   // Règle anti-extrémité : évite qu'une note courte sur D(0)/K(3) chevauche une note longue sur la piste adjacente
@@ -2211,8 +2228,8 @@ function triggerJudgement(label, pts, lane) {
 
   const isBoActive = audioCtx && audioCtx.currentTime < overdriveUntil && gameScreen.classList.contains("bo");
   if (!isBoActive) {
-    const diffHypeScale = currentDiff === "CHILL" ? 0.52 : (currentDiff === "CLUB" ? 0.44 : (currentDiff === "ICONIC" ? 0.36 : 0.28));
-    const baseGain = label.includes("HOLD") ? 4.2 : (label.includes("PERFECT") ? 2.8 : 1.7);
+    const diffHypeScale = currentDiff === "CHILL" ? 0.30 : (currentDiff === "CLUB" ? 0.23 : (currentDiff === "ICONIC" ? 0.17 : 0.105));
+    const baseGain = label.includes("HOLD") ? 3.2 : (label.includes("PERFECT") ? 2.1 : 0.85);
     const hypeGain = baseGain * diffHypeScale;
     hype = Math.min(100, hype + hypeGain);
     if (hype >= 100) {
@@ -2235,7 +2252,8 @@ function triggerMiss(lane) {
   totalJudged++;
   const isBoActive = audioCtx && audioCtx.currentTime < overdriveUntil && gameScreen.classList.contains("bo");
   if (!isBoActive) {
-    hype = Math.max(0, hype - 14);
+    const missDrain = currentDiff === "ERECT" ? 28 : 20;
+    hype = Math.max(0, hype - missDrain);
   }
   judgementPopup.textContent = "MISS";
   judgementPopup.classList.add("show");
@@ -2273,7 +2291,7 @@ function handleLanePress(lane) {
 
   const now = getSongTime();
   let candidate = null;
-  let bestDiff = 0.24;
+  let bestDiff = currentDiff === "ERECT" ? 0.17 : 0.24;
 
   for (const n of notes) {
     if (n.lane === lane && !n.hit && !n.missed) {
@@ -2287,8 +2305,9 @@ function handleLanePress(lane) {
 
   if (candidate) {
     candidate.hit = true;
-    const label = bestDiff < 0.08 ? "PERFECT!" : "GREAT!";
-    const pts = bestDiff < 0.08 ? 300 : 180;
+    const perfWin = currentDiff === "ERECT" ? 0.055 : 0.08;
+    const label = bestDiff < perfWin ? "PERFECT!" : "GREAT!";
+    const pts = bestDiff < perfWin ? 300 : 180;
     triggerJudgement(label, pts, lane);
 
     if (candidate.duration > 0) {
@@ -2367,8 +2386,8 @@ function loopGame() {
         hn.lastTickTime = now;
         score += 30 * getMultiplier();
         if (!isBoActive) {
-          const holdTickScale = currentDiff === "CHILL" ? 0.45 : (currentDiff === "CLUB" ? 0.36 : (currentDiff === "ICONIC" ? 0.28 : 0.22));
-          hype = Math.min(100, hype + 0.65 * holdTickScale);
+          const holdTickScale = currentDiff === "CHILL" ? 0.26 : (currentDiff === "CLUB" ? 0.20 : (currentDiff === "ICONIC" ? 0.14 : 0.08));
+          hype = Math.min(100, hype + 0.45 * holdTickScale);
           if (hype >= 100) activateBlackoutMode();
         }
         spawnSparkles(lane, 2);
@@ -2586,41 +2605,27 @@ const KEY_MAP = {
   j: 2, arrowup: 2,
   k: 3, arrowright: 3
 };
-
-function getMappedLane(e) {
-  const k = (e.key || "").toLowerCase();
-  if (k in KEY_MAP) return KEY_MAP[k];
-  const code = (e.code || "").toLowerCase();
-  if (code === "keyd" || code === "arrowleft") return 0;
-  if (code === "keyf" || code === "arrowdown") return 1;
-  if (code === "keyj" || code === "arrowup") return 2;
-  if (code === "keyk" || code === "arrowright") return 3;
-  return -1;
-}
-
 window.addEventListener("keydown", (e) => {
+  const k = e.key.toLowerCase();
+  if (k in KEY_MAP || e.code === "Space" || k === " ") {
+    if (gameScreen.classList.contains("active")) {
+      e.preventDefault();
+    }
+  }
   if (e.repeat) return;
-  const isSpace = e.code === "Space" || e.key === " ";
-  if (isSpace && gameScreen.classList.contains("active") && !resultOverlay.classList.contains("show")) {
-    e.preventDefault();
+  if ((e.code === "Space" || k === " ") && gameScreen.classList.contains("active") && !resultOverlay.classList.contains("show")) {
     if (isPlaying) pauseGame();
     else if (isPaused) resumeGame();
     return;
   }
-
-  const lane = getMappedLane(e);
-  if (lane !== -1 && gameScreen.classList.contains("active")) {
-    if ((e.key || "").toLowerCase().startsWith("arrow")) {
-      e.preventDefault();
-    }
-    handleLanePress(lane);
+  if (k in KEY_MAP && gameScreen.classList.contains("active")) {
+    handleLanePress(KEY_MAP[k]);
   }
 });
-
 window.addEventListener("keyup", (e) => {
-  const lane = getMappedLane(e);
-  if (lane !== -1) {
-    handleLaneRelease(lane);
+  const k = e.key.toLowerCase();
+  if (k in KEY_MAP) {
+    handleLaneRelease(KEY_MAP[k]);
   }
 });
 
