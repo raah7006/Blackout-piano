@@ -167,6 +167,49 @@
     align-items: center;
   }
 
+  .offset-strip {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding-top: 5px;
+    border-top: 1px solid rgba(255, 255, 255, 0.16);
+    font-family: 'Orbitron', sans-serif;
+    font-size: 9px;
+    font-weight: 800;
+    color: #d8deea;
+  }
+
+  .offset-controls {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .offset-btn {
+    border: 1.5px solid #ffffff;
+    background: #1a1a24;
+    color: #ffffff;
+    border-radius: 6px;
+    padding: 3px 8px;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 10px;
+    font-weight: 900;
+    cursor: pointer;
+  }
+
+  .offset-btn:active {
+    background: var(--pink);
+  }
+
+  .offset-val {
+    min-width: 54px;
+    text-align: center;
+    color: var(--pink-bright);
+    font-weight: 900;
+  }
+
   .diff-group {
     display: flex;
     gap: 4px;
@@ -979,6 +1022,14 @@
         <button class="diff-btn" data-diff="ICONIC">ICONIC</button>
       </div>
       <button id="btn-vib" class="vib-toggle on">VIBR: ON</button>
+      <div class="offset-strip">
+        <span>SYNCHRO AUDIO</span>
+        <div class="offset-controls">
+          <button id="btn-offset-minus" class="offset-btn">-15ms</button>
+          <span id="offset-display" class="offset-val">0 ms</span>
+          <button id="btn-offset-plus" class="offset-btn">+15ms</button>
+        </div>
+      </div>
     </div>
 
     <div id="tracklist" class="tracklist-box"></div>
@@ -1132,8 +1183,41 @@ const DIFF_CONFIG = {
 };
 
 const STORAGE_KEY = "blackout_piano_records_v1";
-let records = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+const OFFSET_STORAGE_KEY = "blackout_piano_audio_offset_ms";
+const DIFF_STORAGE_KEY = "blackout_piano_diff_v1";
+const VIB_STORAGE_KEY = "blackout_piano_vib_v1";
+const IDB_NAME = "BlackoutPianoDB";
+const IDB_STORE = "customMp3Files";
+
+function loadSavedRecords() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (_) {}
+  try {
+    if (window.name && window.name.startsWith("BO_PIANO_REC:")) {
+      return JSON.parse(window.name.slice("BO_PIANO_REC:".length));
+    }
+  } catch (_) {}
+  return {};
+}
+
+function saveRecords() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+  } catch (_) {}
+  try {
+    window.name = "BO_PIANO_REC:" + JSON.stringify(records);
+  } catch (_) {}
+}
+
+let records = loadSavedRecords();
+let audioOffsetMs = Number(localStorage.getItem(OFFSET_STORAGE_KEY) || "0");
 let customAudioMap = {};
+let repoMusicMap = {}; // trackId -> true/false once probed from music/
+let repoProbeStarted = false;
+let currentDiff = localStorage.getItem(DIFF_STORAGE_KEY) || "CHILL";
+let vibrationEnabled = (localStorage.getItem(VIB_STORAGE_KEY) ?? "1") === "1";
 let currentDiff = "CHILL";
 let vibrationEnabled = true;
 let deferredInstallPrompt = null;
@@ -1186,6 +1270,77 @@ const hudSongTitle = document.getElementById("hud-song-title");
 const judgementPopup = document.getElementById("judgement-popup");
 const resultOverlay = document.getElementById("result-overlay");
 const boTitleEl = document.getElementById("bo-title");
+
+function openMp3Db() {
+  return new Promise((resolve, reject) => {
+    if (!("indexedDB" in window)) {
+      reject(new Error("IndexedDB unavailable"));
+      return;
+    }
+    const req = indexedDB.open(IDB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(IDB_STORE)) {
+        db.createObjectStore(IDB_STORE, { keyPath: "trackId" });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function saveCustomMp3ToDb(trackId, file) {
+  const arrayBuffer = await file.arrayBuffer();
+  try {
+    const db = await openMp3Db();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(IDB_STORE, "readwrite");
+      tx.objectStore(IDB_STORE).put({
+        trackId: Number(trackId),
+        name: file.name,
+        type: file.type || "audio/mpeg",
+        data: arrayBuffer
+      });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch (_) {}
+
+  if (customAudioMap[trackId]?.url) {
+    try { URL.revokeObjectURL(customAudioMap[trackId].url); } catch (_) {}
+  }
+  const blob = new Blob([arrayBuffer], { type: file.type || "audio/mpeg" });
+  customAudioMap[trackId] = {
+    url: URL.createObjectURL(blob),
+    name: file.name,
+    buffer: arrayBuffer
+  };
+}
+
+async function loadSavedMp3sFromDb() {
+  try {
+    const db = await openMp3Db();
+    const items = await new Promise((resolve, reject) => {
+      const tx = db.transaction(IDB_STORE, "readonly");
+      const req = tx.objectStore(IDB_STORE).getAll();
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => reject(req.error);
+    });
+    for (const item of items) {
+      if (item && typeof item.trackId !== "undefined" && item.data) {
+        const blob = new Blob([item.data], { type: item.type || "audio/mpeg" });
+        customAudioMap[item.trackId] = {
+          url: URL.createObjectURL(blob),
+          name: item.name,
+          buffer: item.data
+        };
+      }
+    }
+    renderTracklist();
+loadSavedMp3sFromDb();
+checkRepoMusicAvailability();
+  } catch (_) {}
+}
 
 function ensureAudioContext() {
   if (!audioCtx) {
@@ -1247,6 +1402,33 @@ const ALBUM_LABELS = {
   "PARIS": "💿 PARIS — PARIS HILTON"
 };
 
+async function checkRepoMusicAvailability() {
+  if (repoProbeStarted) return;
+  repoProbeStarted = true;
+  let changed = false;
+  for (const track of BLACKOUT_TRACKS) {
+    if (!track.file) continue;
+    try {
+      const bustUrl = `${track.file}?v=${Date.now().toString().slice(-5)}`;
+      let resp = await fetch(bustUrl, { method: "HEAD", cache: "no-store" });
+      if (!resp.ok && resp.status === 405) {
+        resp = await fetch(bustUrl, { method: "GET", headers: { Range: "bytes=0-1" }, cache: "no-store" });
+      }
+      const cType = (resp.headers.get("content-type") || "").toLowerCase();
+      const exists = resp.ok && !cType.includes("text/html");
+      if (repoMusicMap[track.id] !== exists) {
+        repoMusicMap[track.id] = exists;
+        changed = true;
+      }
+    } catch (_) {
+      repoMusicMap[track.id] = false;
+    }
+  }
+  if (changed) {
+    renderTracklist();
+  }
+}
+
 function renderTracklist() {
   tracklistEl.innerHTML = "";
   let lastAlbum = null;
@@ -1263,8 +1445,10 @@ function renderTracklist() {
 
     const rec = records[track.id];
     const hasCustom = !!customAudioMap[track.id];
+    const hasRepoMp3 = !!repoMusicMap[track.id];
+    const hasAnyMp3 = hasCustom || hasRepoMp3;
     const card = document.createElement("div");
-    card.className = "track-card" + (hasCustom ? " has-mp3" : "") + (track.isCustomSlot ? " custom-track" : "");
+    card.className = "track-card" + (hasAnyMp3 ? " has-mp3" : "") + (track.isCustomSlot ? " custom-track" : "");
 
     const bestText = rec
       ? `Best: ${rec.score} (${rec.rank})${rec.rank === "S" ? ' <span class="badge-crown">👑</span>' : ""}`
@@ -1272,9 +1456,11 @@ function renderTracklist() {
 
     const mp3Tag = hasCustom
       ? `<span class="badge-ready">♪ ${customAudioMap[track.id].name}</span>`
-      : (track.isCustomSlot
-          ? `<span class="badge-ready">★ Lier n'importe quel MP3</span>`
-          : `<span>auto-synth / mp3</span>`);
+      : (hasRepoMp3
+          ? `<span class="badge-ready">♪ GitHub music/</span>`
+          : (track.isCustomSlot
+              ? `<span class="badge-ready">★ Lier n'importe quel MP3</span>`
+              : `<span>auto-synth / mp3</span>`));
 
     card.innerHTML = `
       <div class="track-num">${track.isCustomSlot ? "★" : String(track.id).padStart(2, "0")}</div>
@@ -1418,75 +1604,174 @@ function updateBlackoutSideSparks() {
   fxCtx.globalAlpha = 1;
 }
 
-function generateChartFromBuffer(audioBuffer, diffName) {
+function generateChartFromBuffer(audioBuffer, diffName, trackBpm = 120) {
   const cfg = DIFF_CONFIG[diffName];
   const sampleRate = audioBuffer.sampleRate;
   const ch0 = audioBuffer.getChannelData(0);
   const ch1 = audioBuffer.numberOfChannels > 1 ? audioBuffer.getChannelData(1) : ch0;
 
-  const winSize = Math.floor(sampleRate * 0.04);
-  const hopSize = Math.floor(sampleRate * 0.02);
-  const energies = [];
+  // Analyse haute résolution (hop = 10ms) avec séparation graves (kick/basse) vs médiums/aigus (claps/synthés/voix)
+  const hopSec = 0.01;
+  const hopSize = Math.max(64, Math.floor(sampleRate * hopSec));
+  const winSize = hopSize * 2;
+  const frames = [];
 
-  let maxEnergy = 0.0001;
+  // Filtre passe-bas simple (~180 Hz) pour isoler le kick/basse
+  const dt = 1 / sampleRate;
+  const rc = 1 / (2 * Math.PI * 180);
+  const alphaLow = dt / (rc + dt);
+  let lpState = 0;
+  let prevLowRms = 0;
+  let prevHighRms = 0;
+
   for (let i = 0; i + winSize < ch0.length; i += hopSize) {
-    let sum = 0;
+    let lowSum = 0;
+    let highSum = 0;
     for (let j = 0; j < winSize; j += 2) {
-      const s = (ch0[i + j] + ch1[i + j]) * 0.5;
-      sum += s * s;
+      const mono = (ch0[i + j] + ch1[i + j]) * 0.5;
+      lpState += alphaLow * (mono - lpState);
+      const hp = mono - lpState;
+      lowSum += lpState * lpState;
+      highSum += hp * hp;
     }
-    const rms = Math.sqrt(sum / (winSize / 2));
-    energies.push({ time: i / sampleRate, rms });
-    if (rms > maxEnergy) maxEnergy = rms;
+    const nSamples = winSize / 2;
+    const lowRms = Math.sqrt(lowSum / nSamples);
+    const highRms = Math.sqrt(highSum / nSamples);
+
+    // Enveloppe d'attaque (uniquement les montées brusques d'énergie)
+    const lowOnset = Math.max(0, lowRms - prevLowRms * 0.92);
+    const highOnset = Math.max(0, highRms - prevHighRms * 0.92);
+    prevLowRms = lowRms;
+    prevHighRms = highRms;
+
+    frames.push({
+      time: i / sampleRate,
+      lowRms,
+      highRms,
+      totalRms: lowRms + highRms,
+      onset: lowOnset * 1.25 + highOnset * 1.0,
+      lowOnset,
+      highOnset
+    });
   }
 
-  const rawEvents = [];
-  let lastNoteTime = -1;
-  let laneCursor = 0;
-  let candidateIndex = 0;
+  if (frames.length < 20) return [];
 
-  for (let idx = 1; idx < energies.length - 1; idx++) {
-    const prev = energies[idx - 1].rms / maxEnergy;
-    const curr = energies[idx].rms / maxEnergy;
-    const next = energies[idx + 1].rms / maxEnergy;
-    const t = energies[idx].time;
+  // 1. Trouver l'ancrage rythmique (phase du premier vrai temps fort sur la grille BPM)
+  const bpm = Math.max(85, Math.min(165, trackBpm || 120));
+  const beatDur = 60 / bpm;
+  const subdiv = diffName === "CHILL" ? 1 : (diffName === "CLUB" ? 2 : 4); // noire / croche / double-croche
+  const stepDur = beatDur / subdiv;
 
-    if (t < 0.8) continue;
-    if (curr > cfg.threshold && curr >= prev * 0.96 && curr >= next * 0.92) {
-      if (t - lastNoteTime >= cfg.minGap) {
-        const lane = (laneCursor + (Math.floor(curr * 13) % 3) + 1) % 4;
-        laneCursor = lane;
+  let bestPhase = 0;
+  let bestPhaseScore = -1;
+  const phaseSteps = 32;
+  for (let p = 0; p < phaseSteps; p++) {
+    const phase = (p / phaseSteps) * beatDur;
+    let scoreSum = 0;
+    for (let t = phase + 0.8; t < Math.min(45, frames[frames.length - 1].time); t += beatDur) {
+      const idx = Math.min(frames.length - 1, Math.round(t / hopSec));
+      scoreSum += frames[idx].onset;
+    }
+    if (scoreSum > bestPhaseScore) {
+      bestPhaseScore = scoreSum;
+      bestPhase = phase;
+    }
+  }
 
-        const isHoldNote = (candidateIndex % 5) === 0;
-        candidateIndex++;
+  // 2. Parcourir la grille rythmique alignée sur le tempo du morceau
+  const gridSlots = [];
+  const totalDuration = frames[frames.length - 1].time - 0.8;
+  const radiusFrames = Math.max(2, Math.round(0.035 / hopSec)); // fenêtre de ±35ms autour du temps
 
-        let sustainFrames = 0;
-        for (let k = idx + 1; k < Math.min(energies.length, idx + 95); k++) {
-          if (energies[k].rms / maxEnergy >= cfg.threshold * 0.65) {
-            sustainFrames++;
-          } else {
-            break;
-          }
-        }
-        const sustainSec = sustainFrames * 0.02;
-        const holdDuration = isHoldNote
-          ? Math.min(2.35, Math.max(0.75, sustainSec * cfg.holdBoost + 0.72))
-          : 0;
+  for (let gridT = bestPhase + 0.8; gridT < totalDuration; gridT += stepDur) {
+    const centerIdx = Math.round(gridT / hopSec);
+    if (centerIdx < radiusFrames || centerIdx >= frames.length - radiusFrames) continue;
 
-        rawEvents.push({
-          id: rawEvents.length + 1,
-          lane,
-          time: t,
-          duration: holdDuration,
-          hit: false,
-          missed: false,
-          holding: false,
-          holdCompleted: false,
-          lastTickTime: t
-        });
-        lastNoteTime = t;
+    // Chercher le pic exact d'attaque autour du temps de grille
+    let peakIdx = centerIdx;
+    let peakOnset = -1;
+    for (let k = centerIdx - radiusFrames; k <= centerIdx + radiusFrames; k++) {
+      if (frames[k].onset > peakOnset) {
+        peakOnset = frames[k].onset;
+        peakIdx = k;
       }
     }
+
+    // Moyenne locale sur ±0.7s pour s'adapter aux couplets calmes vs refrains forts
+    const winStart = Math.max(0, peakIdx - 70);
+    const winEnd = Math.min(frames.length - 1, peakIdx + 70);
+    let localSum = 0;
+    for (let k = winStart; k <= winEnd; k++) localSum += frames[k].onset;
+    const localAvg = localSum / (winEnd - winStart + 1);
+
+    const isDownbeat = Math.abs(((gridT - bestPhase) / beatDur) - Math.round((gridT - bestPhase) / beatDur)) < 0.08;
+    const sens = diffName === "CHILL" ? 1.48 : (diffName === "CLUB" ? 1.28 : 1.12);
+    const dynamicThreshold = localAvg * sens + 0.004;
+
+    if (peakOnset > dynamicThreshold || (isDownbeat && peakOnset > localAvg * 1.05 && frames[peakIdx].totalRms > 0.03)) {
+      gridSlots.push({
+        time: frames[peakIdx].time,
+        peakIdx,
+        onset: peakOnset,
+        lowRatio: frames[peakIdx].lowOnset / (frames[peakIdx].lowOnset + frames[peakIdx].highOnset + 1e-6),
+        isDownbeat
+      });
+    }
+  }
+
+  // 3. Générer les notes avec attribution musicale des pistes (D/F = graves/kicks, J/K = aigus/claps/voix)
+  const rawEvents = [];
+  let lastNoteTime = -1;
+  let lastLane = -1;
+  let candidateIndex = 0;
+
+  for (const slot of gridSlots) {
+    if (slot.time - lastNoteTime < cfg.minGap * 0.78) continue;
+
+    let lane;
+    if (slot.lowRatio > 0.56) {
+      // Impact grave (kick / basse) -> alterne naturellement entre D (0) et F (1)
+      lane = lastLane === 0 ? 1 : (lastLane === 1 ? 0 : (slot.isDownbeat ? 0 : 1));
+    } else if (slot.lowRatio < 0.44) {
+      // Impact aigu / vocal / clap -> alterne naturellement entre J (2) et K (3)
+      lane = lastLane === 3 ? 2 : (lastLane === 2 ? 3 : (slot.isDownbeat ? 3 : 2));
+    } else {
+      // Mélange équilibré -> progression fluide sur les pistes intérieures/extérieures
+      lane = (lastLane + 1) % 4;
+    }
+    lastLane = lane;
+
+    const isHoldNote = (candidateIndex % 5) === 0;
+    candidateIndex++;
+
+    // Mesurer la tenue réelle de l'énergie après l'attaque
+    const baseRms = frames[slot.peakIdx].totalRms;
+    let sustainFrames = 0;
+    for (let k = slot.peakIdx + 1; k < Math.min(frames.length, slot.peakIdx + 180); k++) {
+      if (frames[k].totalRms >= baseRms * 0.58) {
+        sustainFrames++;
+      } else {
+        break;
+      }
+    }
+    const sustainSec = sustainFrames * hopSec;
+    const holdDuration = isHoldNote
+      ? Math.min(2.35, Math.max(0.68, Math.round((sustainSec * cfg.holdBoost + 0.55) / beatDur) * beatDur || 0.75))
+      : 0;
+
+    rawEvents.push({
+      id: rawEvents.length + 1,
+      lane,
+      time: slot.time,
+      duration: holdDuration,
+      hit: false,
+      missed: false,
+      holding: false,
+      holdCompleted: false,
+      lastTickTime: slot.time
+    });
+    lastNoteTime = slot.time;
   }
 
   const perLane = [[], [], [], []];
@@ -1502,7 +1787,7 @@ function generateChartFromBuffer(audioBuffer, diffName) {
         if (maxAllowed < 0.55) {
           cur.duration = 0;
         } else {
-          cur.duration = Math.min(2.4, Math.max(0.68, Math.min(cur.duration * 1.25, maxAllowed)));
+          cur.duration = Math.min(2.4, Math.max(0.68, Math.min(cur.duration * 1.15, maxAllowed)));
         }
       }
     }
@@ -1561,14 +1846,16 @@ async function loadAudioForTrack(track) {
   ensureAudioContext();
   const custom = customAudioMap[track.id];
   if (custom) {
-    const resp = await fetch(custom.url);
-    const arrBuf = await resp.arrayBuffer();
+    const arrBuf = custom.buffer ? custom.buffer.slice(0) : await (await fetch(custom.url)).arrayBuffer();
     return await audioCtx.decodeAudioData(arrBuf);
   }
   try {
-    const resp = await fetch(track.file);
+    const resp = await fetch(`${track.file}?t=${Date.now()}`, { cache: "no-store" });
     if (!resp.ok) throw new Error("Not found");
+    const cType = (resp.headers.get("content-type") || "").toLowerCase();
+    if (cType.includes("text/html")) throw new Error("HTML instead of audio");
     const arrBuf = await resp.arrayBuffer();
+    repoMusicMap[track.id] = true;
     return await audioCtx.decodeAudioData(arrBuf);
   } catch (_) {
     return buildFallbackSynthBuffer(track);
@@ -1601,7 +1888,7 @@ async function startTrack(track) {
   updateHud(true);
 
   currentBuffer = await loadAudioForTrack(track);
-  notes = generateChartFromBuffer(currentBuffer, currentDiff);
+  notes = generateChartFromBuffer(currentBuffer, currentDiff, track.bpm);
 
   sourceNode = audioCtx.createBufferSource();
   sourceNode.buffer = currentBuffer;
@@ -1630,7 +1917,7 @@ function stopPlayback() {
 
 function getSongTime() {
   if (!audioCtx || !isPlaying) return 0;
-  return audioCtx.currentTime - songStartTime;
+  return (audioCtx.currentTime - songStartTime) - (audioOffsetMs / 1000);
 }
 
 function getMultiplier() {
@@ -1648,7 +1935,8 @@ function triggerJudgement(label, pts, lane) {
 
   const isBoActive = audioCtx && audioCtx.currentTime < overdriveUntil && gameScreen.classList.contains("bo");
   if (!isBoActive) {
-    hype = Math.min(100, hype + (label.includes("HOLD") ? 7.5 : 5.5));
+    const hypeGain = label.includes("HOLD") ? 4.5 : (label.includes("PERFECT") ? 3.0 : 2.1);
+    hype = Math.min(100, hype + hypeGain);
     if (hype >= 100) {
       activateBlackoutMode();
     }
@@ -1669,7 +1957,7 @@ function triggerMiss(lane) {
   totalJudged++;
   const isBoActive = audioCtx && audioCtx.currentTime < overdriveUntil && gameScreen.classList.contains("bo");
   if (!isBoActive) {
-    hype = Math.max(0, hype - 6);
+    hype = Math.max(0, hype - 9.5);
   }
   judgementPopup.textContent = "MISS";
   judgementPopup.classList.add("show");
@@ -1743,13 +2031,12 @@ function handleLaneRelease(lane) {
   if (activeHold) {
     const now = getSongTime();
     const endTime = activeHold.time + activeHold.duration;
-    if (now >= endTime - 0.22) {
+    if (now >= endTime - 0.32) {
       activeHold.holdCompleted = true;
       holdsCompleted++;
       triggerJudgement("HOLD 💎", 450, lane);
-    } else {
-      activeHold.holding = false;
     }
+    activeHold.holding = false;
     heldNotes[lane] = null;
   }
 }
@@ -1795,11 +2082,11 @@ function loopGame() {
         handleLaneRelease(lane);
         continue;
       }
-      if (now - hn.lastTickTime >= 0.14) {
+      if (now - hn.lastTickTime >= 0.18) {
         hn.lastTickTime = now;
-        score += 35 * getMultiplier();
+        score += 30 * getMultiplier();
         if (!isBoActive) {
-          hype = Math.min(100, hype + 1.8);
+          hype = Math.min(100, hype + 0.65);
           if (hype >= 100) activateBlackoutMode();
         }
         spawnSparkles(lane, 2);
@@ -1946,7 +2233,7 @@ function finishSession() {
   const finalScore = Math.floor(score);
   if (!prev || finalScore > prev.score) {
     records[activeTrack.id] = { score: finalScore, rank };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+    saveRecords();
     renderTracklist();
   }
 
@@ -1978,18 +2265,37 @@ function finishSession() {
   });
 }
 
+const pointerLaneMap = new Map();
 document.querySelectorAll(".piano-key").forEach((btn) => {
   const lane = Number(btn.dataset.lane);
   btn.addEventListener("pointerdown", (e) => {
     e.preventDefault();
-    btn.setPointerCapture?.(e.pointerId);
+    pointerLaneMap.set(e.pointerId, lane);
     handleLanePress(lane);
   });
   btn.addEventListener("pointerup", (e) => {
     e.preventDefault();
+    pointerLaneMap.delete(e.pointerId);
     handleLaneRelease(lane);
   });
-  btn.addEventListener("pointercancel", () => handleLaneRelease(lane));
+  btn.addEventListener("pointercancel", (e) => {
+    pointerLaneMap.delete(e.pointerId);
+    handleLaneRelease(lane);
+  });
+});
+window.addEventListener("pointerup", (e) => {
+  if (pointerLaneMap.has(e.pointerId)) {
+    const l = pointerLaneMap.get(e.pointerId);
+    pointerLaneMap.delete(e.pointerId);
+    handleLaneRelease(l);
+  }
+});
+window.addEventListener("pointercancel", (e) => {
+  if (pointerLaneMap.has(e.pointerId)) {
+    const l = pointerLaneMap.get(e.pointerId);
+    pointerLaneMap.delete(e.pointerId);
+    handleLaneRelease(l);
+  }
 });
 
 const KEY_MAP = { d: 0, f: 1, j: 2, k: 3 };
@@ -2008,17 +2314,44 @@ window.addEventListener("keyup", (e) => {
 });
 
 document.querySelectorAll(".diff-btn").forEach((b) => {
+  b.classList.toggle("active", b.dataset.diff === currentDiff);
   b.addEventListener("click", () => {
     document.querySelectorAll(".diff-btn").forEach((x) => x.classList.remove("active"));
     b.classList.add("active");
     currentDiff = b.dataset.diff;
+    try { localStorage.setItem(DIFF_STORAGE_KEY, currentDiff); } catch (_) {}
   });
 });
 
-document.getElementById("btn-vib").addEventListener("click", (e) => {
+const vibBtnEl = document.getElementById("btn-vib");
+function syncVibButton() {
+  vibBtnEl.textContent = `VIBR: ${vibrationEnabled ? "ON" : "OFF"}`;
+  vibBtnEl.classList.toggle("on", vibrationEnabled);
+}
+syncVibButton();
+vibBtnEl.addEventListener("click", () => {
   vibrationEnabled = !vibrationEnabled;
-  e.target.textContent = `VIBR: ${vibrationEnabled ? "ON" : "OFF"}`;
-  e.target.classList.toggle("on", vibrationEnabled);
+  try { localStorage.setItem(VIB_STORAGE_KEY, vibrationEnabled ? "1" : "0"); } catch (_) {}
+  syncVibButton();
+});
+
+const offsetDisplayEl = document.getElementById("offset-display");
+function updateOffsetDisplay() {
+  const sign = audioOffsetMs > 0 ? "+" : "";
+  offsetDisplayEl.textContent = `${sign}${audioOffsetMs} ms`;
+}
+updateOffsetDisplay();
+
+document.getElementById("btn-offset-minus").addEventListener("click", () => {
+  audioOffsetMs = Math.max(-250, audioOffsetMs - 15);
+  localStorage.setItem(OFFSET_STORAGE_KEY, String(audioOffsetMs));
+  updateOffsetDisplay();
+});
+
+document.getElementById("btn-offset-plus").addEventListener("click", () => {
+  audioOffsetMs = Math.min(250, audioOffsetMs + 15);
+  localStorage.setItem(OFFSET_STORAGE_KEY, String(audioOffsetMs));
+  updateOffsetDisplay();
 });
 
 document.getElementById("btn-back-menu").addEventListener("click", () => {
@@ -2063,28 +2396,30 @@ function matchTrackFromFilename(fname) {
   }) || null;
 }
 
-document.getElementById("input-folder").addEventListener("change", (e) => {
+document.getElementById("input-folder").addEventListener("change", async (e) => {
   const files = Array.from(e.target.files || []);
   let linked = 0;
   for (const file of files) {
     if (!file.type.startsWith("audio/") && !/\.(mp3|ogg|wav|m4a|flac)$/i.test(file.name)) continue;
     const matched = matchTrackFromFilename(file.name);
     if (matched) {
-      customAudioMap[matched.id] = { url: URL.createObjectURL(file), name: file.name };
+      await saveCustomMp3ToDb(matched.id, file);
       linked++;
     }
   }
   renderTracklist();
-  alert(linked > 0 ? `${linked} piste(s) liée(s) avec succès !` : "Aucun nom de fichier reconnu.");
+  alert(linked > 0 ? `${linked} piste(s) enregistrée(s) et liée(s) !` : "Aucun nom de fichier reconnu.");
+  e.target.value = "";
 });
 
-document.getElementById("input-track-slot").addEventListener("change", (e) => {
+document.getElementById("input-track-slot").addEventListener("change", async (e) => {
   const file = e.target.files?.[0];
   if (!file || pendingTrackSlotId === null) return;
   const targetId = pendingTrackSlotId;
   pendingTrackSlotId = null;
-  customAudioMap[targetId] = { url: URL.createObjectURL(file), name: file.name };
+  await saveCustomMp3ToDb(targetId, file);
   renderTracklist();
+  e.target.value = "";
   const targetTrack = BLACKOUT_TRACKS.find((t) => t.id === targetId);
   if (targetTrack && targetTrack.isCustomSlot) {
     startTrack(targetTrack);
