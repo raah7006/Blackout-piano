@@ -2502,11 +2502,12 @@ document.querySelectorAll(".diff-btn").forEach((b) => {
 
 const vibBtnEl = document.getElementById("btn-vib");
 function syncVibButton() {
+  if (!vibBtnEl) return;
   vibBtnEl.textContent = `VIBR: ${vibrationEnabled ? "ON" : "OFF"}`;
   vibBtnEl.classList.toggle("on", vibrationEnabled);
 }
 syncVibButton();
-vibBtnEl.addEventListener("click", () => {
+vibBtnEl?.addEventListener("click", () => {
   vibrationEnabled = !vibrationEnabled;
   try { localStorage.setItem(VIB_STORAGE_KEY, vibrationEnabled ? "1" : "0"); } catch (_) {}
   syncVibButton();
@@ -2514,18 +2515,19 @@ vibBtnEl.addEventListener("click", () => {
 
 const offsetDisplayEl = document.getElementById("offset-display");
 function updateOffsetDisplay() {
+  if (!offsetDisplayEl) return;
   const sign = audioOffsetMs > 0 ? "+" : "";
   offsetDisplayEl.textContent = `${sign}${audioOffsetMs} ms`;
 }
 updateOffsetDisplay();
 
-document.getElementById("btn-offset-minus").addEventListener("click", () => {
+document.getElementById("btn-offset-minus")?.addEventListener("click", () => {
   audioOffsetMs = Math.max(-250, audioOffsetMs - 15);
   localStorage.setItem(OFFSET_STORAGE_KEY, String(audioOffsetMs));
   updateOffsetDisplay();
 });
 
-document.getElementById("btn-offset-plus").addEventListener("click", () => {
+document.getElementById("btn-offset-plus")?.addEventListener("click", () => {
   audioOffsetMs = Math.min(250, audioOffsetMs + 15);
   localStorage.setItem(OFFSET_STORAGE_KEY, String(audioOffsetMs));
   updateOffsetDisplay();
@@ -2565,12 +2567,12 @@ document.getElementById("btn-retry").addEventListener("click", () => {
   startTrack(activeTrack);
 });
 
-document.getElementById("btn-load-folder").addEventListener("click", () => {
-  document.getElementById("input-folder").click();
+document.getElementById("btn-load-folder")?.addEventListener("click", () => {
+  document.getElementById("input-folder")?.click();
 });
-document.getElementById("btn-import-one").addEventListener("click", () => {
+document.getElementById("btn-import-one")?.addEventListener("click", () => {
   pendingTrackSlotId = 0;
-  document.getElementById("input-track-slot").click();
+  document.getElementById("input-track-slot")?.click();
 });
 
 function matchTrackFromFilename(fname) {
@@ -2625,7 +2627,7 @@ window.addEventListener("beforeinstallprompt", (e) => {
   deferredInstallPrompt = e;
 });
 
-document.getElementById("btn-install-pwa").addEventListener("click", async () => {
+document.getElementById("btn-install-pwa")?.addEventListener("click", async () => {
   if (deferredInstallPrompt) {
     deferredInstallPrompt.prompt();
     await deferredInstallPrompt.userChoice;
