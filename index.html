@@ -210,6 +210,69 @@
     font-weight: 900;
   }
 
+  .vol-strip {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 6px;
+    margin-top: 2px;
+    border-top: 1px solid rgba(255, 255, 255, 0.16);
+    font-family: 'Orbitron', sans-serif;
+    font-size: 9px;
+    font-weight: 800;
+    color: #d8deea;
+  }
+
+  .vol-slider-wrap {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  input[type="range"].bo-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    flex: 1;
+    height: 7px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--pink), #ffffff);
+    border: 1.5px solid #ffffff;
+    outline: none;
+    cursor: pointer;
+  }
+
+  input[type="range"].bo-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: linear-gradient(180deg, #ffffff 0%, #cfd2da 60%, #8d92a0 100%);
+    border: 2px solid #09090c;
+    box-shadow: 0 0 0 1.5px #ff2fa3, 0 2px 6px rgba(0, 0, 0, 0.8);
+    cursor: pointer;
+  }
+
+  input[type="range"].bo-slider::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: linear-gradient(180deg, #ffffff 0%, #cfd2da 60%, #8d92a0 100%);
+    border: 2px solid #09090c;
+    box-shadow: 0 0 0 1.5px #ff2fa3, 0 2px 6px rgba(0, 0, 0, 0.8);
+    cursor: pointer;
+  }
+
+  .vol-val {
+    min-width: 38px;
+    text-align: right;
+    color: var(--pink-bright);
+    font-weight: 900;
+  }
+
   .diff-group {
     display: flex;
     gap: 4px;
@@ -1016,6 +1079,13 @@
         <button class="diff-btn" data-diff="ICONIC">ICONIC</button>
         <button class="diff-btn" data-diff="ERECT" style="border-color:#ff2fa3;color:#ff85c8;">ERECT</button>
       </div>
+      <div class="vol-strip">
+        <span>♪ VOLUME</span>
+        <div class="vol-slider-wrap">
+          <input id="volume-slider" class="bo-slider" type="range" min="0" max="100" step="1" value="85" aria-label="Volume de la musique" />
+          <span id="volume-val" class="vol-val">85%</span>
+        </div>
+      </div>
     </div>
 
     <div id="tracklist" class="tracklist-box"></div>
@@ -1191,6 +1261,7 @@ const STORAGE_KEY = "blackout_piano_records_v1";
 const OFFSET_STORAGE_KEY = "blackout_piano_audio_offset_ms";
 const DIFF_STORAGE_KEY = "blackout_piano_diff_v1";
 const VIB_STORAGE_KEY = "blackout_piano_vib_v1";
+const VOL_STORAGE_KEY = "blackout_piano_volume_v1";
 const IDB_NAME = "BlackoutPianoDB";
 const IDB_STORE = "customMp3Files";
 
@@ -1223,6 +1294,7 @@ let repoMusicMap = {}; // trackId -> true/false once probed from music/
 let repoProbeStarted = false;
 let currentDiff = localStorage.getItem(DIFF_STORAGE_KEY) || "CHILL";
 let vibrationEnabled = (localStorage.getItem(VIB_STORAGE_KEY) ?? "1") === "1";
+let musicVolume = Math.max(0, Math.min(1, Number(localStorage.getItem(VOL_STORAGE_KEY) ?? "0.85")));
 let deferredInstallPrompt = null;
 
 // Audio & Game state
@@ -1348,8 +1420,10 @@ async function ensureAudioContext() {
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
     audioCtx = new AudioContextClass();
     masterGain = audioCtx.createGain();
-    masterGain.gain.value = 0.85;
+    masterGain.gain.value = musicVolume;
     masterGain.connect(audioCtx.destination);
+  } else if (masterGain) {
+    masterGain.gain.value = musicVolume;
   }
   if (audioCtx.state === "suspended") {
     try { await audioCtx.resume(); } catch (_) {}
@@ -2071,6 +2145,7 @@ async function loadAudioForTrack(track) {
             htmlAudioSource = null;
           }
         }
+        htmlAudioEl.volume = musicVolume;
         htmlAudioEl.src = blobUrl;
         await new Promise((res, rej) => {
           const onCan = () => { cleanup(); res(); };
@@ -2629,6 +2704,30 @@ window.addEventListener("keyup", (e) => {
   }
 });
 
+const volSliderEl = document.getElementById("volume-slider");
+const volValEl = document.getElementById("volume-val");
+function applyMusicVolume(val01, persist = true) {
+  musicVolume = Math.max(0, Math.min(1, Number(val01)));
+  const pct = Math.round(musicVolume * 100);
+  if (volSliderEl) volSliderEl.value = String(pct);
+  if (volValEl) volValEl.textContent = `${pct}%`;
+  if (masterGain && audioCtx) {
+    try { masterGain.gain.setTargetAtTime(musicVolume, audioCtx.currentTime, 0.015); } catch (_) {
+      masterGain.gain.value = musicVolume;
+    }
+  }
+  if (htmlAudioEl) {
+    try { htmlAudioEl.volume = musicVolume; } catch (_) {}
+  }
+  if (persist) {
+    try { localStorage.setItem(VOL_STORAGE_KEY, String(musicVolume)); } catch (_) {}
+  }
+}
+applyMusicVolume(musicVolume, false);
+volSliderEl?.addEventListener("input", (e) => {
+  applyMusicVolume(Number(e.target.value) / 100, true);
+});
+
 document.querySelectorAll(".diff-btn").forEach((b) => {
   b.classList.toggle("active", b.dataset.diff === currentDiff);
   b.addEventListener("click", () => {
@@ -2787,7 +2886,7 @@ function bootTracklistSafe() {
 }
 
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("./sw.js?v=25").then((reg) => {
+  navigator.serviceWorker.register("./sw.js?v=26").then((reg) => {
     reg.update().catch(() => {});
   }).catch(() => {});
 }
