@@ -1838,24 +1838,83 @@ function buildFallbackSynthBuffer(track) {
   return buffer;
 }
 
+let htmlAudioEl = null;
+let htmlAudioSource = null;
+let useHtmlAudioFallback = false;
+
+function stopHtmlAudioFallback() {
+  useHtmlAudioFallback = false;
+  if (htmlAudioEl) {
+    try { htmlAudioEl.pause(); } catch (_) {}
+    try { htmlAudioEl.removeAttribute("src"); } catch (_) {}
+    try { htmlAudioEl.load(); } catch (_) {}
+  }
+}
+
+async function decodeWithPromise(arrBuf) {
+  return await new Promise((resolve, reject) => {
+    const copy = arrBuf.slice(0);
+    const p = audioCtx.decodeAudioData(copy, resolve, reject);
+    if (p && typeof p.then === "function") {
+      p.then(resolve).catch(reject);
+    }
+  });
+}
+
 async function loadAudioForTrack(track) {
   ensureAudioContext();
+  stopHtmlAudioFallback();
   const custom = customAudioMap[track.id];
   if (custom) {
     const arrBuf = custom.buffer ? custom.buffer.slice(0) : await (await fetch(custom.url)).arrayBuffer();
-    return await audioCtx.decodeAudioData(arrBuf);
+    return await decodeWithPromise(arrBuf);
   }
-  try {
-    const resp = await fetch(`${track.file}?t=${Date.now()}`, { cache: "no-store" });
-    if (!resp.ok) throw new Error("Not found");
-    const cType = (resp.headers.get("content-type") || "").toLowerCase();
-    if (cType.includes("text/html")) throw new Error("HTML instead of audio");
-    const arrBuf = await resp.arrayBuffer();
-    repoMusicMap[track.id] = true;
-    return await audioCtx.decodeAudioData(arrBuf);
-  } catch (_) {
-    return buildFallbackSynthBuffer(track);
+  if (track.file) {
+    const url = `${track.file}?t=${Date.now()}`;
+    try {
+      const resp = await fetch(url, { cache: "no-store" });
+      if (!resp.ok) throw new Error("Not found");
+      const cType = (resp.headers.get("content-type") || "").toLowerCase();
+      if (cType.includes("text/html")) throw new Error("HTML instead of audio");
+      const arrBuf = await resp.arrayBuffer();
+      repoMusicMap[track.id] = true;
+      try {
+        return await decodeWithPromise(arrBuf);
+      } catch (decodeErr) {
+        // Certains fichiers MP3 encodés avec entêtes spéciaux échouent dans decodeAudioData mais passent en <audio>
+        const blob = new Blob([arrBuf], { type: cType && cType !== "application/octet-stream" ? cType : "audio/mpeg" });
+        const blobUrl = URL.createObjectURL(blob);
+        if (!htmlAudioEl) {
+          htmlAudioEl = new Audio();
+          htmlAudioEl.preload = "auto";
+          htmlAudioEl.playsInline = true;
+          try {
+            htmlAudioSource = audioCtx.createMediaElementSource(htmlAudioEl);
+            htmlAudioSource.connect(masterGain);
+          } catch (_) {
+            htmlAudioSource = null;
+          }
+        }
+        htmlAudioEl.src = blobUrl;
+        await new Promise((res, rej) => {
+          const onCan = () => { cleanup(); res(); };
+          const onErr = () => { cleanup(); rej(new Error("Audio element error")); };
+          const cleanup = () => {
+            htmlAudioEl.removeEventListener("canplay", onCan);
+            htmlAudioEl.removeEventListener("error", onErr);
+          };
+          htmlAudioEl.addEventListener("canplay", onCan, { once: true });
+          htmlAudioEl.addEventListener("error", onErr, { once: true });
+          htmlAudioEl.load();
+        });
+        useHtmlAudioFallback = true;
+        return buildFallbackSynthBuffer(track);
+      }
+    } catch (_) {
+      return buildFallbackSynthBuffer(track);
+    }
   }
+  return buildFallbackSynthBuffer(track);
 }
 
 async function startTrack(track) {
@@ -1886,16 +1945,24 @@ async function startTrack(track) {
   currentBuffer = await loadAudioForTrack(track);
   notes = generateChartFromBuffer(currentBuffer, currentDiff, track.bpm);
 
-  sourceNode = audioCtx.createBufferSource();
-  sourceNode.buffer = currentBuffer;
-  sourceNode.connect(masterGain);
-
   songStartTime = audioCtx.currentTime;
   isPlaying = true;
-  sourceNode.start(0);
-  sourceNode.onended = () => {
-    if (isPlaying) finishSession();
-  };
+
+  if (useHtmlAudioFallback && htmlAudioEl) {
+    htmlAudioEl.currentTime = 0;
+    htmlAudioEl.onended = () => {
+      if (isPlaying) finishSession();
+    };
+    htmlAudioEl.play().catch(() => {});
+  } else {
+    sourceNode = audioCtx.createBufferSource();
+    sourceNode.buffer = currentBuffer;
+    sourceNode.connect(masterGain);
+    sourceNode.start(0);
+    sourceNode.onended = () => {
+      if (isPlaying) finishSession();
+    };
+  }
 
   loopGame();
 }
@@ -1904,6 +1971,7 @@ function stopPlayback() {
   isPlaying = false;
   clearTimeout(boTimer);
   if (rafId) cancelAnimationFrame(rafId);
+  stopHtmlAudioFallback();
   if (sourceNode) {
     try { sourceNode.stop(); } catch (_) {}
     try { sourceNode.disconnect(); } catch (_) {}
@@ -1913,6 +1981,9 @@ function stopPlayback() {
 
 function getSongTime() {
   if (!audioCtx || !isPlaying) return 0;
+  if (useHtmlAudioFallback && htmlAudioEl && !isNaN(htmlAudioEl.currentTime)) {
+    return htmlAudioEl.currentTime - (audioOffsetMs / 1000);
+  }
   return (audioCtx.currentTime - songStartTime) - (audioOffsetMs / 1000);
 }
 
