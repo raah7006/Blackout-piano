@@ -1014,6 +1014,7 @@
         <button class="diff-btn active" data-diff="CHILL">CHILL</button>
         <button class="diff-btn" data-diff="CLUB">CLUB</button>
         <button class="diff-btn" data-diff="ICONIC">ICONIC</button>
+        <button class="diff-btn" data-diff="ERECT">ERECT</button>
       </div>
     </div>
 
@@ -1182,7 +1183,8 @@ const BLACKOUT_TRACKS = [
 const DIFF_CONFIG = {
   CHILL:  { speed: 440, threshold: 0.34, minGap: 0.38, holdChance: 0.20, holdBoost: 1.25 },
   CLUB:   { speed: 560, threshold: 0.26, minGap: 0.28, holdChance: 0.20, holdBoost: 1.35 },
-  ICONIC: { speed: 700, threshold: 0.19, minGap: 0.21, holdChance: 0.20, holdBoost: 1.45 }
+  ICONIC: { speed: 700, threshold: 0.19, minGap: 0.21, holdChance: 0.20, holdBoost: 1.45 },
+  ERECT:  { speed: 880, threshold: 0.12, minGap: 0.11, holdChance: 0.22, holdBoost: 1.55 }
 };
 
 const STORAGE_KEY = "blackout_piano_records_v1";
@@ -1795,9 +1797,9 @@ function generateChartFromBuffer(audioBuffer, diffName, trackBpm = 120) {
   // Détection directe des pics mélodiques/vocaux (sans enfermer uniquement sur des subdivisions rigides)
   // puis quantification douce vers le beat/demi-beat/quart de beat le plus proche quand l'écart est faible (< 32 ms)
   const rawPeaks = [];
-  const winHalf = diffName === "CHILL" ? 14 : (diffName === "CLUB" ? 9 : 6); // 140ms / 90ms / 60ms
-  const minPeakGap = diffName === "CHILL" ? 0.30 : (diffName === "CLUB" ? 0.19 : 0.13);
-  const snapTolerance = diffName === "CHILL" ? 0.035 : (diffName === "CLUB" ? 0.028 : 0.022);
+  const winHalf = diffName === "CHILL" ? 14 : (diffName === "CLUB" ? 9 : (diffName === "ICONIC" ? 6 : 4)); // 140ms / 90ms / 60ms / 40ms
+  const minPeakGap = diffName === "CHILL" ? 0.30 : (diffName === "CLUB" ? 0.19 : (diffName === "ICONIC" ? 0.13 : 0.08));
+  const snapTolerance = diffName === "CHILL" ? 0.035 : (diffName === "CLUB" ? 0.028 : (diffName === "ICONIC" ? 0.022 : 0.018));
 
   for (let i = winHalf; i < frames.length - winHalf; i++) {
     const cur = frames[i];
@@ -1817,10 +1819,10 @@ function generateChartFromBuffer(audioBuffer, diffName, trackBpm = 120) {
     for (let k = locStart; k <= locEnd; k++) locSum += frames[k].score;
     const locAvg = locSum / (locEnd - locStart + 1);
 
-    const thresholdMult = diffName === "CHILL" ? 1.38 : (diffName === "CLUB" ? 1.18 : 1.02);
-    if (cur.score > locAvg * thresholdMult && cur.totalEnergy > 0.022) {
+    const thresholdMult = diffName === "CHILL" ? 1.38 : (diffName === "CLUB" ? 1.18 : (diffName === "ICONIC" ? 1.02 : 0.82));
+    if (cur.score > locAvg * thresholdMult && cur.totalEnergy > (diffName === "ERECT" ? 0.014 : 0.022)) {
       // Quantisation douce sur la grille rythmique (noire / croche / double-croche)
-      const gridUnit = diffName === "CHILL" ? beatDur * 0.5 : (diffName === "CLUB" ? beatDur * 0.25 : beatDur * 0.25);
+      const gridUnit = diffName === "CHILL" ? beatDur * 0.5 : (diffName === "CLUB" ? beatDur * 0.25 : (diffName === "ICONIC" ? beatDur * 0.25 : beatDur * 0.125));
       const stepsFromPhase = Math.round((cur.time - bestPhase) / gridUnit);
       const snappedTime = Math.max(0.25, bestPhase + stepsFromPhase * gridUnit);
       const finalTime = Math.abs(snappedTime - cur.time) <= snapTolerance ? snappedTime : cur.time;
@@ -2209,7 +2211,7 @@ function triggerJudgement(label, pts, lane) {
 
   const isBoActive = audioCtx && audioCtx.currentTime < overdriveUntil && gameScreen.classList.contains("bo");
   if (!isBoActive) {
-    const diffHypeScale = currentDiff === "CHILL" ? 0.52 : (currentDiff === "CLUB" ? 0.44 : 0.36);
+    const diffHypeScale = currentDiff === "CHILL" ? 0.52 : (currentDiff === "CLUB" ? 0.44 : (currentDiff === "ICONIC" ? 0.36 : 0.28));
     const baseGain = label.includes("HOLD") ? 4.2 : (label.includes("PERFECT") ? 2.8 : 1.7);
     const hypeGain = baseGain * diffHypeScale;
     hype = Math.min(100, hype + hypeGain);
@@ -2365,7 +2367,7 @@ function loopGame() {
         hn.lastTickTime = now;
         score += 30 * getMultiplier();
         if (!isBoActive) {
-          const holdTickScale = currentDiff === "CHILL" ? 0.45 : (currentDiff === "CLUB" ? 0.36 : 0.28);
+          const holdTickScale = currentDiff === "CHILL" ? 0.45 : (currentDiff === "CLUB" ? 0.36 : (currentDiff === "ICONIC" ? 0.28 : 0.22));
           hype = Math.min(100, hype + 0.65 * holdTickScale);
           if (hype >= 100) activateBlackoutMode();
         }
@@ -2578,18 +2580,47 @@ window.addEventListener("pointercancel", (e) => {
   }
 });
 
-const KEY_MAP = { d: 0, f: 1, j: 2, k: 3 };
+const KEY_MAP = {
+  d: 0, arrowleft: 0,
+  f: 1, arrowdown: 1,
+  j: 2, arrowup: 2,
+  k: 3, arrowright: 3
+};
+
+function getMappedLane(e) {
+  const k = (e.key || "").toLowerCase();
+  if (k in KEY_MAP) return KEY_MAP[k];
+  const code = (e.code || "").toLowerCase();
+  if (code === "keyd" || code === "arrowleft") return 0;
+  if (code === "keyf" || code === "arrowdown") return 1;
+  if (code === "keyj" || code === "arrowup") return 2;
+  if (code === "keyk" || code === "arrowright") return 3;
+  return -1;
+}
+
 window.addEventListener("keydown", (e) => {
   if (e.repeat) return;
-  const k = e.key.toLowerCase();
-  if (k in KEY_MAP && gameScreen.classList.contains("active")) {
-    handleLanePress(KEY_MAP[k]);
+  const isSpace = e.code === "Space" || e.key === " ";
+  if (isSpace && gameScreen.classList.contains("active") && !resultOverlay.classList.contains("show")) {
+    e.preventDefault();
+    if (isPlaying) pauseGame();
+    else if (isPaused) resumeGame();
+    return;
+  }
+
+  const lane = getMappedLane(e);
+  if (lane !== -1 && gameScreen.classList.contains("active")) {
+    if ((e.key || "").toLowerCase().startsWith("arrow")) {
+      e.preventDefault();
+    }
+    handleLanePress(lane);
   }
 });
+
 window.addEventListener("keyup", (e) => {
-  const k = e.key.toLowerCase();
-  if (k in KEY_MAP) {
-    handleLaneRelease(KEY_MAP[k]);
+  const lane = getMappedLane(e);
+  if (lane !== -1) {
+    handleLaneRelease(lane);
   }
 });
 
@@ -2751,7 +2782,7 @@ function bootTracklistSafe() {
 }
 
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("./sw.js?v=24").then((reg) => {
+  navigator.serviceWorker.register("./sw.js?v=25").then((reg) => {
     reg.update().catch(() => {});
   }).catch(() => {});
 }
