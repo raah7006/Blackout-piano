@@ -383,6 +383,19 @@
       1px 1px 0 #ffe600;
   }
 
+  .album-header.album-circus {
+    color: #ff1e2d;
+    border-left-color: #ffffff;
+    background: linear-gradient(90deg, rgba(255, 30, 45, 0.24), rgba(10, 10, 14, 0.9));
+    text-shadow:
+      0 0 6px #ffffff,
+      0 0 14px rgba(255, 255, 255, 0.95),
+      -1px -1px 0 #ffffff,
+      1px -1px 0 #ffffff,
+      -1px 1px 0 #ffffff,
+      1px 1px 0 #ffffff;
+  }
+
   .album-header.album-paris {
     color: #ff4fb3;
     border-left-color: #ff85c8;
@@ -1220,6 +1233,26 @@ const BLACKOUT_TRACKS = [
   { id: 24, album: "FEMME FATALE", title: "Criminal",                file: "music/24_criminal.mp3",           bpm: 112, root: 130.81 },
   { id: 49, album: "FEMME FATALE", title: "Up N Down",               file: "music/up_n_down.mp3",             bpm: 128, root: 146.83 },
 
+  // ALBUM : CIRCUS (Britney Spears — sans Radar)
+  { id: 52, album: "CIRCUS", title: "Womanizer",                     file: "music/womanizer.mp3",              bpm: 139, root: 146.83 },
+  { id: 53, album: "CIRCUS", title: "Circus",                        file: "music/circus.mp3",                 bpm: 115, root: 130.81 },
+  { id: 54, album: "CIRCUS", title: "Out from Under",                file: "music/out_from_under.mp3",         bpm: 96,  root: 164.81 },
+  { id: 55, album: "CIRCUS", title: "Kill the Lights",               file: "music/kill_the_lights.mp3",        bpm: 124, root: 138.59 },
+  { id: 56, album: "CIRCUS", title: "Shattered Glass",               file: "music/shattered_glass.mp3",        bpm: 121, root: 155.56 },
+  { id: 57, album: "CIRCUS", title: "If U Seek Amy",                 file: "music/if_u_seek_amy.mp3",          bpm: 130, root: 123.47 },
+  { id: 58, album: "CIRCUS", title: "Unusual You",                   file: "music/unusual_you.mp3",            bpm: 116, root: 174.61 },
+  { id: 59, album: "CIRCUS", title: "Blur",                          file: "music/blur.mp3",                   bpm: 108, root: 196.00 },
+  { id: 60, album: "CIRCUS", title: "Mmm Papi",                      file: "music/mmm_papi.mp3",               bpm: 117, root: 146.83 },
+  { id: 61, album: "CIRCUS", title: "Mannequin",                     file: "music/mannequin.mp3",              bpm: 120, root: 130.81 },
+  { id: 62, album: "CIRCUS", title: "Lace and Leather",              file: "music/lace_and_leather.mp3",       bpm: 125, root: 164.81 },
+  { id: 63, album: "CIRCUS", title: "My Baby",                       file: "music/my_baby.mp3",                bpm: 84,  root: 123.47 },
+  { id: 64, album: "CIRCUS", title: "Phonography",                   file: "music/phonography.mp3",            bpm: 128, root: 138.59 },
+  { id: 65, album: "CIRCUS", title: "Amnesia",                       file: "music/amnesia.mp3",                bpm: 124, root: 155.56 },
+  { id: 66, album: "CIRCUS", title: "Quicksand",                     file: "music/quicksand.mp3",              bpm: 118, root: 174.61 },
+  { id: 67, album: "CIRCUS", title: "Trouble",                       file: "music/trouble.mp3",                bpm: 126, root: 196.00 },
+  { id: 68, album: "CIRCUS", title: "Rock Boy",                      file: "music/rock_boy.mp3",               bpm: 122, root: 146.83 },
+  { id: 69, album: "CIRCUS", title: "Rock Me In",                    file: "music/rock_me_in.mp3",             bpm: 132, root: 130.81 },
+
   // ALBUM : IN THE ZONE (Britney Spears)
   { id: 25, album: "IN THE ZONE", title: "American Life",            file: "music/25_american_life.mp3",     bpm: 118, root: 146.83 },
   { id: 26, album: "IN THE ZONE", title: "Toxic",                   file: "music/26_toxic.mp3",              bpm: 143, root: 146.83 },
@@ -1473,6 +1506,7 @@ window.addEventListener("resize", () => {
 const ALBUM_LABELS = {
   "BLACKOUT": "💿 BLACKOUT — BRITNEY SPEARS",
   "FEMME FATALE": "💿 FEMME FATALE — BRITNEY SPEARS",
+  "CIRCUS": "💿 CIRCUS — BRITNEY SPEARS",
   "IN THE ZONE": "💿 IN THE ZONE — BRITNEY SPEARS",
   "PARIS": "💿 PARIS — PARIS HILTON"
 };
@@ -2818,7 +2852,7 @@ function matchTrackFromFilename(fname) {
   if (clean.includes("custom")) {
     return BLACKOUT_TRACKS.find((t) => t.id === 0) || null;
   }
-  const numMatch = clean.match(/^(?:0?([1-9]|[1-4][0-9]|5[0-2]))[\s._-]/);
+  const numMatch = clean.match(/^(?:0?([1-9]|[1-6][0-9]))[\s._-]/);
   if (numMatch) {
     const id = Number(numMatch[1]);
     return BLACKOUT_TRACKS.find((t) => t.id === id) || null;
@@ -2886,7 +2920,7 @@ function bootTracklistSafe() {
 }
 
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("./sw.js?v=26").then((reg) => {
+  navigator.serviceWorker.register("./sw.js?v=27").then((reg) => {
     reg.update().catch(() => {});
   }).catch(() => {});
 }
