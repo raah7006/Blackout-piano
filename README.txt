@@ -1,1 +1,1 @@
-BLACKOUT PIANO PWA v28 - Ajout de ...Baby One More Time, Oops!... I Did It Again, Britney (+25th Anniv.), Britney Jean (+Perfume The Dreaming Mix) et Glory, tri chronologique avec PARIS tout en bas, IDs existants conservés.
+BLACKOUT PIANO PWA v28 - Albums chronologiques + bonus/25th Britney + Am I a Sinner + Perfume (The Dreaming Mix), IDs existants conservés, PARIS en bas.
